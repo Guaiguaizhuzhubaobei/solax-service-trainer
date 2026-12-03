@@ -843,7 +843,11 @@
 
   function askAi(text, seq, lineTs) {
     var cfg = loadAiConfig();
-    if (!AI_ON || !cfg) { el.aiBlock.hidden = true; return; }
+    if (!AI_ON || !cfg) {
+      if (isLocalOrigin()) { localAskAi(text, seq, lineTs); return; }
+      el.aiBlock.hidden = true;
+      return;
+    }
     var cache = aiCacheLoad();
     if (cache[text]) {
       aiRender({
@@ -1030,6 +1034,48 @@
     renderTranscript();
   }
 
+  function localTranslate(text, line) {
+    var cache = trCacheLoad();
+    fetch(LOCAL_ORIGIN + '/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: text })
+    }).then(function (r) { return r.json(); }).then(function (data) {
+      var zh = data && data.zh ? String(data.zh).trim() : '';
+      if (!zh) return;
+      cache[text] = zh;
+      trCacheSave();
+      applyTranslation(line, zh);
+    }).catch(function () { /* 本机翻译不可用就静默 */ });
+  }
+
+  function localAskAi(text, seq, lineTs) {
+    var started = Date.now();
+    aiRender({ thinking: '本机知识库没有直接答案，正在用本机 AI 生成中德双语方案…' });
+    fetch(LOCAL_ORIGIN + '/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: text, context: aiCtx() })
+    }).then(function (r) { return r.json(); }).then(function (data) {
+      if (state.ai.seq !== seq) return;
+      var zh = stripAiLabel(String((data && data.zh) || '').trim());
+      var de = stripAiLabel(String((data && data.de) || '').trim());
+      if (!zh && !de) {
+        aiRender({ error: '本机 AI 没有返回内容' });
+        return;
+      }
+      aiRender({
+        zh: zh, de: de,
+        footLeft: '本机 AI 生成 · 仅供培训参考',
+        footRight: lineTs
+          ? ('客户说完后 ' + ((Date.now() - lineTs) / 1000).toFixed(2) + ' s')
+          : ((Date.now() - started) / 1000).toFixed(1) + ' s'
+      });
+    }).catch(function () {
+      if (state.ai.seq === seq) aiRender({ error: '本机 AI 调用失败（服务是否在运行？）' });
+    });
+  }
+
   function translateLine(line) {
     if (!line || !line.text) return;
     var text = String(line.text).trim();
@@ -1040,7 +1086,10 @@
       return;
     }
     var cfg = state.ai.cfg || loadAiConfig();
-    if (!cfg || !cfg.key) return;
+    if (!cfg || !cfg.key) {
+      if (isLocalOrigin()) localTranslate(text, line);
+      return;
+    }
 
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
     var timer = setTimeout(function () { if (controller) try { controller.abort(); } catch (e) {} }, 6000);
@@ -1748,6 +1797,52 @@
     });
   }
 
+
+  /* ------------------------------------------------------------------ *
+   * 本机同源知识库兜底（页面由 127.0.0.1:8787/assistant/ 提供时使用）
+   * ------------------------------------------------------------------ */
+
+  function isLocalOrigin() {
+    var h = (window.location && window.location.hostname) || "";
+    return h === "127.0.0.1" || h === "localhost";
+  }
+
+  function kbFromLocalPayload(payload) {
+    if (!payload || !Array.isArray(payload.faq)) return null;
+    var kb = {
+      meta: { source: "dsh-local", counts: {} },
+      faq: payload.faq,
+      glossary: {},
+      articles: []
+    };
+    (payload.articles || []).forEach(function (a) {
+      kb.articles.push({
+        id: a.id || "",
+        lang: a.lang || "de",
+        kind: a.kind || "",
+        title: a.title || "",
+        category: "",
+        url: a.url || "",
+        fetched: "",
+        text: a.text || ""
+      });
+    });
+    return kb;
+  }
+
+  function loadLocalKb() {
+    return fetch(LOCAL_ORIGIN + "/api/kb", { cache: "no-store", mode: "cors" })
+      .then(function (r) { return r.json(); })
+      .then(function (payload) {
+        var kb = kbFromLocalPayload(payload);
+        if (!kb) return false;
+        window.SOLAX_KB = kb;
+        state.kb = kb;
+        return true;
+      })
+      .catch(function () { return false; });
+  }
+
   function mount() {
     if (!document.getElementById('assistant-app')) return;
 
@@ -1769,6 +1864,15 @@
     scheduleSuggestions(0);
     trCacheLoad();
     probeLocalService();
+    if (!hasKb && isLocalOrigin()) {
+      loadLocalKb().then(function (ok) {
+        if (!ok) return;
+        el.noData.hidden = true;
+        renderAll();
+        scheduleSuggestions(0);
+        setStatus('就绪（本机知识库）：点「开始」实时转写，或点「捕获标签页音频」抓 Zendesk 通话。');
+      });
+    }
     if (el.btnCapture && !captureSupported()) {
       el.btnCapture.disabled = true;
       el.btnCapture.title = '当前浏览器不支持抓取标签页音频';
