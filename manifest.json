@@ -1,9 +1,21 @@
 {
-  "built": "2026-12-03T05:37:24.120Z",
+  "built": "2026-12-03T06:27:06.624Z",
   "files": [
     {
       "path": "app.js",
       "size": 52553
+    },
+    {
+      "path": "assistant/assistant.css",
+      "size": 12773
+    },
+    {
+      "path": "assistant/assistant.js",
+      "size": 36096
+    },
+    {
+      "path": "assistant/index.html",
+      "size": 4450
     },
     {
       "path": "gate.js",

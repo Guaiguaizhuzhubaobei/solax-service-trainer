@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SolaX 在线通话助手：实时德语通话转写、知识库 FAQ 与官方文章建议、通话记录导出。纯静态页面，数据由主站解锁后注入。">
+<title>在线通话助手 · SolaX Service Trainer</title>
+<link rel="stylesheet" href="assistant.css">
+</head>
+<body>
+<div id="assistant-app" class="app">
+  <header class="app-head">
+    <div class="brand">
+      <a class="brand-link" href="../index.html">← 返回训练网站</a>
+      <h1 class="app-title">在线通话助手</h1>
+      <p class="app-sub">实时德语转写 · 知识库建议 · 通话记录导出（培训用，非官方工具）</p>
+    </div>
+    <div class="call-bar">
+      <label class="call-bar__label" for="call-select">通话</label>
+      <div class="call-bar__select">
+        <select id="call-select" aria-label="选择要查看的通话记录"></select>
+      </div>
+      <button id="call-delete" class="btn btn--ghost" type="button" aria-label="删除当前选中的通话">删除</button>
+    </div>
+  </header>
+
+  <div id="no-data" class="no-data" hidden>
+    <h2>通话助手尚未加载知识库</h2>
+    <p>请先从主站（训练网站首页）输入密码进入，再点导航里的「通话助手」。</p>
+    <p class="muted">本地双击（file://）打开时，浏览器可能不会跨页共享 sessionStorage：请先双击主站 index.html 输入密码解锁，再从主站导航进入本页。</p>
+    <p class="no-data__actions"><a class="btn btn--primary" href="../index.html">回到主站</a></p>
+  </div>
+
+  <main class="layout">
+    <section class="panel" id="panel-transcript" aria-label="实时转写">
+      <div class="panel__head">
+        <h2 class="panel__title">实时转写</h2>
+        <div class="speaker-switch" role="radiogroup" aria-label="说话人（只影响之后新增的记录）">
+          <input type="radio" id="speaker-customer" name="speaker" value="customer" checked>
+          <label for="speaker-customer">客户 Kunde</label>
+          <input type="radio" id="speaker-me" name="speaker" value="me">
+          <label for="speaker-me">我 Service</label>
+        </div>
+      </div>
+
+      <div id="asr-toolbar" class="asr-toolbar" role="group" aria-label="转写工具条">
+        <button id="asr-start" class="btn btn--primary" type="button">开始</button>
+        <button id="asr-stop" class="btn" type="button" disabled>停止</button>
+        <button id="clear-btn" class="btn" type="button">清空</button>
+        <button id="export-txt" class="btn btn--ghost" type="button">导出 .txt</button>
+        <button id="export-json" class="btn btn--ghost" type="button">导出 .json</button>
+      </div>
+
+      <p id="asr-status" class="asr-status" role="status" aria-live="polite">页面加载中…</p>
+
+      <div id="transcript" class="transcript">
+        <p id="transcript-empty" class="empty-hint">还没有转写内容。点击「开始」说话，或在下方手动输入。</p>
+      </div>
+
+      <form id="manual-form" class="manual" autocomplete="off">
+        <input id="manual-input" class="manual__input" type="text" placeholder="手动输入或粘贴德语/中文，回车即加入转写…" aria-label="手动输入一条转写">
+        <button id="manual-send" class="btn btn--primary" type="submit">发送</button>
+      </form>
+    </section>
+
+    <section class="panel" id="panel-suggest" aria-label="知识库建议">
+      <div class="panel__head">
+        <h2 class="panel__title">知识库建议</h2>
+      </div>
+      <p id="suggest-meta" class="suggest-meta muted">等待转写…</p>
+
+      <section class="suggest-block" aria-labelledby="suggest-faq-title">
+        <h3 id="suggest-faq-title" class="suggest-block__title">FAQ 匹配 <span class="muted">· 前 3</span></h3>
+        <div id="suggest-faq" class="suggest-list"></div>
+      </section>
+
+      <section class="suggest-block" aria-labelledby="suggest-articles-title">
+        <h3 id="suggest-articles-title" class="suggest-block__title">官方文章 <span class="muted">· 前 5</span></h3>
+        <div id="suggest-articles" class="suggest-list"></div>
+      </section>
+    </section>
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="assistant.js"></script>
+</body>
+</html>
