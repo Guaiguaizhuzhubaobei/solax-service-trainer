@@ -598,3 +598,22 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 .ai-body__cursor { display: inline-block; width: 7px; height: 14px; background: var(--accent); vertical-align: -2px; animation: aiBlink 1s steps(2) infinite; }
 .ai-body__foot { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; margin: 0; }
 @keyframes aiBlink { 50% { opacity: 0; } }
+
+/* --- v3.5：逐句中文翻译 + 自动监听 + 本机增强入口 --- */
+.line-zh{
+  grid-column: 1 / -1;
+  display:block; margin-top:2px; padding-top:3px;
+  border-top:1px dashed rgba(255,255,255,.08);
+  color:#a8b8cc; font-size:13px; line-height:1.55;
+}
+.btn.is-active{ border-color:#3ecf8e; color:#3ecf8e; }
+.local-tools{
+  margin:8px 0 0; padding:8px 10px; border-radius:8px;
+  background:rgba(62,207,142,.08); border:1px solid rgba(62,207,142,.25);
+  font-size:12.5px; color:#a8b8cc;
+}
+.local-tools__dot{
+  display:inline-block; width:7px; height:7px; border-radius:50%;
+  background:#3ecf8e; margin-right:6px; vertical-align:middle;
+}
+.local-tools a{ color:#3ecf8e; }

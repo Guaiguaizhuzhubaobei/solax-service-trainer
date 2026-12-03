@@ -24,6 +24,17 @@
   var AI_MAX_TOKENS = 260;
   var AI_CACHE_MAX = 60;
   var AI_CACHE_KEY = 'solaxAiCache.v1';
+  var TR_CACHE_KEY = 'solaxTrCache.v1';
+  var TR_MAX = 200;
+  var TR_GLOSSARY = [
+    ['Wechselrichter', '逆变器'], ['Batteriespeicher', '电池储能'], ['Batterie', '电池'],
+    ['Netz', '电网'], ['Einspeisung', '并网馈电'], ['Fehlercode', '故障码'],
+    ['Wechselstrom', '交流电'], ['Gleichstrom', '直流电'], ['String', '组串'],
+    ['Leistung', '功率'], ['Spannung', '电压'], ['Sicherung', '保险丝'],
+    ['Zähler', '电表'], ['Anlage', '电站'], ['Monitoring', '监控'],
+    ['Dongle', '数据棒'], ['Wärmepumpe', '热泵'], ['Ladegerät', '充电桩']
+  ];
+  var LOCAL_ORIGIN = 'http://127.0.0.1:8787';
 
   var STOPWORDS = {};
   ('der die das und oder nicht kein ist sind war hat haben mit für von auf bei im in ' +
@@ -51,6 +62,10 @@
     bound: false,
     suggestTimer: null,
     ai: { cfg: null, cache: null, ctrl: null, seq: 0 },
+    translateOn: true,
+    trCache: null,
+    autoListen: false,
+    localService: false,
     toastTimer: null
   };
 
@@ -460,6 +475,14 @@
     el.exportTxt.disabled = !call || !call.lines.length;
     el.exportJson.disabled = !call || !call.lines.length;
     el.callDelete.disabled = !call;
+    if (el.btnTranslate) {
+      el.btnTranslate.textContent = '中文翻译：' + (state.translateOn ? '开' : '关');
+      el.btnTranslate.classList.toggle('is-active', state.translateOn);
+    }
+    if (el.btnAuto) {
+      el.btnAuto.textContent = '自动监听：' + (state.autoListen ? '开' : '关');
+      el.btnAuto.classList.toggle('is-active', state.autoListen);
+    }
 
     if (el.callSelectWrap) {
       el.callSelectWrap.classList.toggle('is-active', isLive());
@@ -499,6 +522,7 @@
     row.appendChild(make('span', 'line-badge', line.speaker === 'me' ? '我' : '客户'));
     row.appendChild(make('span', 'line-time', fmtTime(line.ts)));
     row.appendChild(make('span', 'line-text', line.text));
+    if (line.zh) row.appendChild(make('span', 'line-zh', line.zh));
 
     if (!readOnly) {
       var del = make('button', 'line-del', '×');
@@ -972,6 +996,138 @@
     saveCalls();
     renderAll();
     scheduleSuggestions();
+    if (state.translateOn) translateLine(call.lines[call.lines.length - 1]);
+  }
+
+  function trCacheLoad() {
+    if (state.trCache) return state.trCache;
+    var cache = {};
+    try {
+      var raw = localStorage.getItem(TR_CACHE_KEY);
+      if (raw) cache = JSON.parse(raw) || {};
+    } catch (err) {
+      cache = {};
+    }
+    state.trCache = cache;
+    return cache;
+  }
+
+  function trCacheSave() {
+    if (!state.trCache) return;
+    try {
+      var keys = Object.keys(state.trCache);
+      if (keys.length > TR_MAX) {
+        keys.slice(0, keys.length - TR_MAX).forEach(function (k) { delete state.trCache[k]; });
+      }
+      localStorage.setItem(TR_CACHE_KEY, JSON.stringify(state.trCache));
+    } catch (err) { /* 忽略 */ }
+  }
+
+  function applyTranslation(line, zh) {
+    if (!line || !zh) return;
+    line.zh = zh;
+    saveCalls();
+    renderTranscript();
+  }
+
+  function translateLine(line) {
+    if (!line || !line.text) return;
+    var text = String(line.text).trim();
+    if (!text) return;
+    var cache = trCacheLoad();
+    if (cache[text]) {
+      applyTranslation(line, cache[text]);
+      return;
+    }
+    var cfg = state.ai.cfg || loadAiConfig();
+    if (!cfg || !cfg.key) return;
+
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (controller) try { controller.abort(); } catch (e) {} }, 6000);
+    var gloss = TR_GLOSSARY.map(function (p) { return p[0] + '=' + p[1]; }).join('；');
+
+    fetch(cfg.endpoint || AI_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + cfg.key
+      },
+      body: JSON.stringify({
+        model: cfg.model || AI_MODEL,
+        temperature: 0.1,
+        max_tokens: 180,
+        messages: [
+          { role: 'system', content: '你是光伏储能产品的德语电话口译员。把用户给的德语电话内容翻译成简体中文：忠实、口语、一两句即可；术语按对照表：' + gloss + '。只输出中文译文，不要解释、不要加引号。' },
+          { role: 'user', content: text }
+        ]
+      }),
+      signal: controller ? controller.signal : undefined
+    }).then(function (res) {
+      return res.json();
+    }).then(function (data) {
+      clearTimeout(timer);
+      var zh = '';
+      try { zh = data.choices[0].message.content || ''; } catch (err) { zh = ''; }
+      zh = String(zh).replace(/^["“]+|["”]+$/g, '').trim();
+      if (!zh) return;
+      cache[text] = zh;
+      trCacheSave();
+      applyTranslation(line, zh);
+    }).catch(function () { clearTimeout(timer); });
+  }
+
+  function retranslateLive() {
+    var call = viewedCall();
+    if (!call) return;
+    call.lines.forEach(function (line) {
+      if (!line.zh && line.text) translateLine(line);
+    });
+  }
+
+  function toggleTranslate() {
+    state.translateOn = !state.translateOn;
+    updateButtons();
+    if (state.translateOn) {
+      retranslateLive();
+      toast('中文翻译已开启');
+    } else {
+      toast('中文翻译已关闭');
+    }
+  }
+
+  function toggleAutoListen() {
+    state.autoListen = !state.autoListen;
+    updateButtons();
+    if (state.autoListen) {
+      toast('自动监听已开启：识别中断后会自动重启');
+      if (!state.recording) startAsr();
+    } else {
+      toast('自动监听已关闭');
+      if (state.recording) stopAsr();
+    }
+  }
+
+  function probeLocalService() {
+    if (typeof fetch !== 'function') return;
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (controller) try { controller.abort(); } catch (e) {} }, 1800);
+    fetch(LOCAL_ORIGIN + '/api/ping', { cache: 'no-store', signal: controller ? controller.signal : undefined })
+      .then(function (res) { return res.ok ? res.json() : Promise.reject(new Error('bad')); })
+      .then(function () {
+        clearTimeout(timer);
+        state.localService = true;
+        if (el.localTools) el.localTools.hidden = false;
+      })
+      .catch(function () {
+        clearTimeout(timer);
+        fetch(LOCAL_ORIGIN + '/api/state', { cache: 'no-store' })
+          .then(function (res) { return res.ok ? res.json() : Promise.reject(new Error('bad')); })
+          .then(function () {
+            state.localService = true;
+            if (el.localTools) el.localTools.hidden = false;
+          })
+          .catch(function () { /* 本机服务没开：不显示入口 */ });
+      });
   }
 
   function deleteLine(line) {
@@ -1204,6 +1360,17 @@
       return;
     }
     if (!state.recording) return;
+    if (state.autoListen) {
+      if (state.lastError === 'not-allowed') {
+        state.autoListen = false;
+        updateButtons();
+        setStatus('麦克风权限被拒，自动监听已关闭');
+        return;
+      }
+      state.restartCount = 0;
+      restartRecognition();
+      return;
+    }
     if (state.lastError === 'no-speech' && state.restartCount < MAX_RESTARTS) {
       state.restartCount += 1;
       restartRecognition();
@@ -1381,6 +1548,9 @@
     el.callSelect = $('call-select');
     el.callSelectWrap = el.callSelect ? el.callSelect.parentNode : null;
     el.callDelete = $('call-delete');
+    el.btnTranslate = $('btn-translate');
+    el.btnAuto = $('btn-autolisten');
+    el.localTools = $('local-tools');
   }
 
   function bindEvents() {
@@ -1393,6 +1563,8 @@
     el.exportTxt.addEventListener('click', function () { exportCall('txt'); });
     el.exportJson.addEventListener('click', function () { exportCall('json'); });
     el.callDelete.addEventListener('click', deleteViewedCall);
+    if (el.btnTranslate) el.btnTranslate.addEventListener('click', toggleTranslate);
+    if (el.btnAuto) el.btnAuto.addEventListener('click', toggleAutoListen);
 
     Array.prototype.slice.call(document.querySelectorAll('input[name="speaker"]'))
       .forEach(function (radio) {
@@ -1440,6 +1612,8 @@
     el.noData.hidden = hasKb;
     renderAll();
     scheduleSuggestions(0);
+    trCacheLoad();
+    probeLocalService();
 
     if (!hasKb) {
       setStatus('无知识库数据：语音识别已禁用，手动输入仍可用（建议区为空）。');
