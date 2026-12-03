@@ -1,10 +1,10 @@
 {
-  "built": "2026-12-03T18:10:44.975Z",
+  "built": "2026-12-03T18:16:46.710Z",
   "version": "3.4.1",
   "files": [
     {
       "path": "app.js",
-      "size": 53319
+      "size": 53799
     },
     {
       "path": "assistant/assistant.css",

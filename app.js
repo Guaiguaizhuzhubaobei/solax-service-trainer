@@ -363,8 +363,21 @@
 
   var flashSigCache = null;
 
+  function flashList() {
+    var list = (DATA.glossary || []).slice();
+    if (flash.cat && flash.cat !== 'all') {
+      list = list.filter(function (g) { return g.category === flash.cat; });
+    }
+    if (flash.only) {
+      list = list.filter(function (g) { return !isMastered(g.de); });
+    }
+    return list;
+  }
+
   function flashSignature() {
-    return flash.cat + '|' + (flash.only ? '1' : '0') + '|' + (progress.mastered || []).length;
+    // 只反映「影响牌堆成员」的筛选条件；已掌握数量会随本轮操作变化，
+    // 若放进签名里，标记掌握/再来就会触发重建牌堆、把进度打回第 1 张。
+    return flash.cat + '|' + (flash.only ? '1' : '0');
   }
 
   function unmarkMastered(term) {
