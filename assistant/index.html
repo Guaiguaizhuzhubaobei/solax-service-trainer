@@ -48,6 +48,7 @@
         <button id="asr-stop" class="btn" type="button" disabled>停止</button>
         <button id="clear-btn" class="btn" type="button">清空</button>
         <button id="export-txt" class="btn btn--ghost" type="button">导出 .txt</button>
+        <button id="btn-capture" class="btn btn--ghost" type="button" title="抓取正在分享的标签页声音（需本机通话助手在运行）">捕获标签页音频</button>
         <button id="export-json" class="btn btn--ghost" type="button">导出 .json</button>
         <button id="btn-translate" class="btn" type="button">中文翻译：开</button>
         <button id="btn-autolisten" class="btn" type="button">自动监听：关</button>
@@ -59,6 +60,7 @@
         <a href="http://127.0.0.1:8787/assistant/" target="_blank" rel="noopener">导入电脑录音 / 捕获电脑声音 / 后台实时翻译</a>
       </div>
 
+      <div id="capture-hint" class="capture-hint" hidden></div>
       <p id="asr-status" class="asr-status" role="status" aria-live="polite">页面加载中…</p>
 
       <div id="transcript" class="transcript">

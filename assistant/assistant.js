@@ -1110,7 +1110,7 @@
   function probeLocalService() {
     if (typeof fetch !== 'function') return;
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
-    var timer = setTimeout(function () { if (controller) try { controller.abort(); } catch (e) {} }, 1800);
+    var timer = setTimeout(function () { if (controller) try { controller.abort(); } catch (e) {} }, 4000);
     fetch(LOCAL_ORIGIN + '/api/ping', { cache: 'no-store', signal: controller ? controller.signal : undefined })
       .then(function (res) { return res.ok ? res.json() : Promise.reject(new Error('bad')); })
       .then(function () {
@@ -1128,6 +1128,158 @@
           })
           .catch(function () { /* 本机服务没开：不显示入口 */ });
       });
+  }
+
+
+  /* ------------------------------------------------------------------ *
+   * v3.6 标签页音频捕获：getDisplayMedia -> 16k PCM -> 本机 vosk 服务
+   * 只有「分享一下标签页并勾选音频」才能拿到声音；桌面 App 的声音抓不到。
+   * ------------------------------------------------------------------ */
+
+  var CAPTURE_TARGET_RATE = 16000;
+
+  function captureHint(text, isError) {
+    if (!el.captureHint) return;
+    if (!text) { el.captureHint.hidden = true; el.captureHint.textContent = ''; return; }
+    el.captureHint.hidden = false;
+    el.captureHint.textContent = text;
+    el.captureHint.classList.toggle('is-error', !!isError);
+  }
+
+  function captureSupported() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  }
+
+  function floatTo16kPcm(input, inRate) {
+    var ratio = inRate / CAPTURE_TARGET_RATE;
+    var outLen = Math.floor(input.length / ratio);
+    var out = new Int16Array(outLen);
+    for (var i = 0; i < outLen; i++) {
+      var start = Math.floor(i * ratio);
+      var end = Math.min(input.length, Math.floor((i + 1) * ratio));
+      var sum = 0, n = 0;
+      for (var j = start; j < end; j++) { sum += input[j]; n++; }
+      var v = n ? sum / n : 0;
+      v = Math.max(-1, Math.min(1, v));
+      out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+    }
+    return out;
+  }
+
+  function capturePost(path, body, isJson) {
+    var opts = { method: 'POST', cache: 'no-store' };
+    if (body !== undefined && body !== null) {
+      opts.body = body;
+      opts.headers = { 'Content-Type': isJson ? 'application/json' : 'application/octet-stream' };
+    }
+    return fetch(LOCAL_ORIGIN + path, opts).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    });
+  }
+
+  function beginCaptureStream(stream) {
+    var cap = state.capture = state.capture || {};
+    cap.stream = stream;
+    cap.sid = '';
+    cap.pending = 0;
+    cap.chain = Promise.resolve();
+    cap.stopped = false;
+
+    var audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    cap.ctx = audioCtx;
+    var source = audioCtx.createMediaStreamSource(new MediaStream([stream.getAudioTracks()[0]]));
+    var processor = audioCtx.createScriptProcessor(4096, 1, 1);
+    cap.processor = processor;
+    cap.source = source;
+
+    capturePost('/api/asr/start?lang=de', null, false)
+      .then(function (res) {
+        cap.sid = res.sid || '';
+        if (!cap.sid) throw new Error('no sid');
+        captureHint('正在转写分享的音频（本机 vosk · 德语）…点「捕获标签页音频」再点一次可停止。');
+        if (el.btnCapture) el.btnCapture.classList.add('is-recording');
+        setStatus('正在从分享的标签页抓声音，转写结果会出现在左侧。');
+      })
+      .catch(function (err) {
+        captureHint('本机转写服务不可用：' + (err && err.message ? err.message : err) + '。请先启动本机「通话助手」。', true);
+        stopCapture(true);
+      });
+
+    processor.onaudioprocess = function (ev) {
+      if (!cap.sid || cap.stopped) return;
+      var input = ev.inputBuffer.getChannelData(0);
+      var pcm = floatTo16kPcm(input, audioCtx.sampleRate);
+      if (!pcm.length) return;
+      var buf = pcm.buffer.slice(0);
+      cap.pending++;
+      cap.chain = cap.chain.then(function () {
+        return capturePost('/api/asr/chunk?sid=' + encodeURIComponent(cap.sid), buf, false);
+      }).then(function (res) {
+        cap.pending--;
+        if (res && res.final) addLine(res.final);
+      }).catch(function () {
+        cap.pending--;
+      });
+    };
+
+    source.connect(processor);
+    processor.connect(audioCtx.destination);
+
+    var track = stream.getAudioTracks()[0];
+    if (track) {
+      track.addEventListener('ended', function () { stopCapture(); });
+    }
+  }
+
+  function startCapture() {
+    if (state.capture && state.capture.stream && !state.capture.stopped) {
+      stopCapture();
+      return;
+    }
+    if (!captureSupported()) {
+      captureHint('当前浏览器不支持抓取标签页音频，请用 Edge/Chrome。', true);
+      return;
+    }
+    if (!state.localService) {
+      captureHint('没有检测到本机转写服务（127.0.0.1:8787）。请先启动本机「通话助手」，再刷新本页。', true);
+      return;
+    }
+    captureHint('正在请求分享…请选择正在通话的标签页，并勾选「同时分享标签页音频」。');
+    navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+      .then(function (stream) {
+        var audio = stream.getAudioTracks();
+        if (!audio.length) {
+          captureHint('你只分享了画面、没有勾选音频。请重新点击并勾选「同时分享标签页音频」。', true);
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          return;
+        }
+        audio[0].addEventListener('ended', function () { stopCapture(); });
+        beginCaptureStream(stream);
+      })
+      .catch(function (err) {
+        captureHint('已取消分享，或浏览器拒绝了请求：' + (err && err.message ? err.message : err), true);
+      });
+  }
+
+  function stopCapture(quiet) {
+    var cap = state.capture;
+    if (!cap || cap.stopped) return;
+    cap.stopped = true;
+    if (el.btnCapture) el.btnCapture.classList.remove('is-recording');
+    if (cap.processor) { try { cap.processor.disconnect(); } catch (e) {} }
+    if (cap.source) { try { cap.source.disconnect(); } catch (e) {} }
+    if (cap.ctx) { try { cap.ctx.close(); } catch (e) {} }
+    if (cap.stream) { cap.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); }
+    var sid = cap.sid;
+    cap.sid = '';
+    if (sid) {
+      capturePost('/api/asr/stop?sid=' + encodeURIComponent(sid), null, false)
+        .then(function (res) { if (res && res.final) addLine(res.final); })
+        .catch(function () {});
+    }
+    if (!quiet) captureHint('已停止捕获。');
+    setStatus('已停止捕获标签页音频。');
   }
 
   function deleteLine(line) {
@@ -1551,6 +1703,8 @@
     el.btnTranslate = $('btn-translate');
     el.btnAuto = $('btn-autolisten');
     el.localTools = $('local-tools');
+    el.btnCapture = $('btn-capture');
+    el.captureHint = $('capture-hint');
   }
 
   function bindEvents() {
@@ -1565,6 +1719,7 @@
     el.callDelete.addEventListener('click', deleteViewedCall);
     if (el.btnTranslate) el.btnTranslate.addEventListener('click', toggleTranslate);
     if (el.btnAuto) el.btnAuto.addEventListener('click', toggleAutoListen);
+    if (el.btnCapture) el.btnCapture.addEventListener('click', startCapture);
 
     Array.prototype.slice.call(document.querySelectorAll('input[name="speaker"]'))
       .forEach(function (radio) {
@@ -1614,6 +1769,10 @@
     scheduleSuggestions(0);
     trCacheLoad();
     probeLocalService();
+    if (el.btnCapture && !captureSupported()) {
+      el.btnCapture.disabled = true;
+      el.btnCapture.title = '当前浏览器不支持抓取标签页音频';
+    }
 
     if (!hasKb) {
       setStatus('无知识库数据：语音识别已禁用，手动输入仍可用（建议区为空）。');
@@ -1631,6 +1790,9 @@
 
   window.SOLAX_ASSISTANT = {
     mount: mount,
+    startCapture: startCapture,
+    _beginCaptureStream: beginCaptureStream,
+    stopCapture: stopCapture,
     _internals: {
       normalize: normalize,
       scoreTag: scoreTag,

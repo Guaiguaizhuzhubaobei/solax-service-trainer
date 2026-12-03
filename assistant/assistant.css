@@ -617,3 +617,24 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
   background:#3ecf8e; margin-right:6px; vertical-align:middle;
 }
 .local-tools a{ color:#3ecf8e; }
+
+/* v3.6 标签页音频捕获提示条 */
+.capture-hint {
+  margin: 8px 0 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(74, 222, 128, .35);
+  background: rgba(74, 222, 128, .08);
+  color: #b8f5cc;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.capture-hint.is-error {
+  border-color: rgba(248, 113, 113, .45);
+  background: rgba(248, 113, 113, .08);
+  color: #fecaca;
+}
+.btn.is-recording {
+  border-color: rgba(248, 113, 113, .6);
+  color: #fecaca;
+}

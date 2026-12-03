@@ -1,6 +1,6 @@
 {
-  "built": "2026-12-03T18:58:19.070Z",
-  "version": "3.5.0",
+  "built": "2026-12-03T19:12:24.868Z",
+  "version": "3.6.0",
   "files": [
     {
       "path": "app.js",
@@ -8,15 +8,15 @@
     },
     {
       "path": "assistant/assistant.css",
-      "size": 14719
+      "size": 15194
     },
     {
       "path": "assistant/assistant.js",
-      "size": 56176
+      "size": 62630
     },
     {
       "path": "assistant/index.html",
-      "size": 5250
+      "size": 5496
     },
     {
       "path": "gate.js",
@@ -28,7 +28,7 @@
     },
     {
       "path": "secure/payload.js",
-      "size": 214636
+      "size": 214632
     },
     {
       "path": "styles.css",
