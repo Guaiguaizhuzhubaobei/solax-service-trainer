@@ -947,8 +947,21 @@
         txt('span', 'kb-tag', a.kind || ''),
         txt('span', 'kb-tag', a.category || ''),
         txt('span', 'kb-tag', a.fetched || ''));
+      var fullText = String(a.text || '');
       append(item, title, meta,
-        txt('p', 'kb-item__snippet', String(a.text || '').slice(0, 240) + (String(a.text || '').length > 240 ? '…' : '')));
+        txt('p', 'kb-item__snippet', fullText.slice(0, 240) + (fullText.length > 240 ? '…' : '')));
+      if (fullText.length > 240) {
+        var isOpen = !!kb.revealed[a.id];
+        var more = el('button', 'kb-toggle kb-item__more');
+        more.type = 'button';
+        more.setAttribute('data-action', 'kb-article');
+        more.setAttribute('data-id', a.id);
+        more.textContent = isOpen ? '收起原文' : '展开原文 · Ganzer Text';
+        var full = el('div', 'kb-item__full' + (isOpen ? ' is-open' : ''));
+        full.setAttribute('lang', a.lang === 'de' ? 'de' : 'en');
+        full.textContent = fullText;
+        append(item, more, full);
+      }
       body.appendChild(item);
     });
   }
@@ -1102,6 +1115,11 @@
       return;
     }
     if (action === 'kb-done') { toggleKbDone(id); renderChip(); renderWissen(); return; }
+    if (action === 'kb-article') {
+      if (state.kb.revealed[id]) delete state.kb.revealed[id]; else state.kb.revealed[id] = true;
+      renderWissen();
+      return;
+    }
   }
 
   document.addEventListener('keydown', function (e) {

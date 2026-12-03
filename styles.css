@@ -1766,3 +1766,18 @@ html.gate-locked body > *:not(#gate) { visibility: hidden; }
 .gate__error.is-visible { opacity: 1; }
 .gate__hint { font-size: 12px; margin-top: 18px; line-height: 1.6; }
 
+
+/* --- v3.3：文章“展开原文” --- */
+.kb-item__more{
+  margin:8px 0 0; padding:6px 10px; align-self:flex-start;
+  background:transparent; border:1px dashed var(--line); border-radius:8px;
+  color:var(--muted); font:inherit; font-size:12px; cursor:pointer;
+}
+.kb-item__more:hover{ color:var(--text); border-color:var(--accent); }
+.kb-item__full{
+  display:none; margin:8px 0 0; padding:10px 12px;
+  border-left:3px solid var(--accent); background:rgba(255,255,255,.03);
+  border-radius:0 8px 8px 0; white-space:pre-wrap;
+  font-size:13px; line-height:1.65; color:var(--muted);
+}
+.kb-item__full.is-open{ display:block; }
