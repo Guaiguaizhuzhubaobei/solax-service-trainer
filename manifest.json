@@ -1,5 +1,5 @@
 {
-  "built": "2026-12-03T18:04:34.090Z",
+  "built": "2026-12-03T18:08:13.502Z",
   "version": "3.3.0",
   "files": [
     {
@@ -12,7 +12,7 @@
     },
     {
       "path": "assistant/assistant.js",
-      "size": 49533
+      "size": 49852
     },
     {
       "path": "assistant/index.html",

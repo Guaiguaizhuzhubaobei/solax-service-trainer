@@ -21,7 +21,7 @@
   var AI_MODEL = 'deepseek-chat';
   var AI_HIT_THRESHOLD = 2.0;   /* FAQ 最高分低于该值视为知识库未命中 */
   var AI_TIMEOUT_MS = 6000;
-  var AI_MAX_TOKENS = 300;
+  var AI_MAX_TOKENS = 260;
   var AI_CACHE_MAX = 60;
   var AI_CACHE_KEY = 'solaxAiCache.v1';
 
@@ -795,6 +795,14 @@
     }
   }
 
+  function stripAiLabel(text) {
+    if (!text) return text;
+    return text
+      .replace(/^\[?\/?[A-Z]{2}\]?\s*/, '')
+      .replace(/^(中文处理方案|中文方案|处理方案|德语客户回复|德语文案|德语回复|Deutsch|German|Antwort)\s*[:：]\s*/i, '')
+      .trim();
+  }
+
   function aiParse(buffer) {
     var zh = '';
     var de = '';
@@ -806,7 +814,7 @@
     }
     if (deAt >= 0) de = buffer.slice(deAt + 4).trim();
     if (!zh && !de) zh = buffer.replace(/\[\/?[A-Z]{2}\]/g, '').trim();
-    return { zh: zh, de: de };
+    return { zh: stripAiLabel(zh), de: stripAiLabel(de) };
   }
 
   function askAi(text, seq, lineTs) {
