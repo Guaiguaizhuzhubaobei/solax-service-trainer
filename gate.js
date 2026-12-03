@@ -91,6 +91,44 @@
     return out;
   }
 
+  async function gunzip(bytes) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('浏览器不支持 DecompressionStream，请用最新版 Edge / Chrome');
+    }
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    var ab = await new Response(stream).arrayBuffer();
+    return new TextDecoder('utf-8').decode(ab);
+  }
+
+  /* v2：payload 是「gzip + AES-GCM」的单段 base64（体积小 4 倍）。
+     v1：payload 是 {files:[...]} 明文结构，保留兼容。 */
+  async function decryptAll(password) {
+    var key = await deriveKey(password, P.salt, P.iter);
+    if (typeof P === 'string' || (P && P.v === 2 && typeof P.blob === 'string')) {
+      var b64 = typeof P === 'string' ? P : P.blob;
+      var raw = b64ToBytes(b64);
+      var iv = raw.slice(0, 12);
+      var tag = raw.slice(raw.length - 16);
+      var body = raw.slice(12, raw.length - 16);
+      var plainBuf = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: iv, tagLength: 128 }, key, concat(body, tag));
+      var text = await gunzip(new Uint8Array(plainBuf));
+      return JSON.parse(text).files;
+    }
+    var dec = new TextDecoder('utf-8');
+    var files = [];
+    for (var i = 0; i < P.files.length; i++) {
+      var f = P.files[i];
+      var raw = b64ToBytes(f.data);
+      var iv = b64ToBytes(f.iv);
+      var tag = raw.slice(raw.length - 16);
+      var body = raw.slice(0, raw.length - 16);
+      var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv, tagLength: 128 }, key, concat(body, tag));
+      files.push({ name: f.name, text: dec.decode(plain) });
+    }
+    return files;
+  }
+
   function buildGate() {
     var gate = document.createElement('div');
     gate.id = 'gate';
