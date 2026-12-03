@@ -583,3 +583,18 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
   overflow-wrap: anywhere;
 }
 .toast.is-visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+
+/* ---- v3.4：AI 兜底回答（知识库未命中时） ---- */
+.ai-block { border: 1px solid rgba(110, 231, 183, .28); background: rgba(16, 185, 129, .06); border-radius: 12px; padding: 12px 14px; }
+.ai-block .suggest-block__title { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ai-body { display: flex; flex-direction: column; gap: 10px; }
+.ai-body__row { display: flex; flex-direction: column; gap: 4px; }
+.ai-body__label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ai-body__zh { font-size: 14px; line-height: 1.7; white-space: pre-wrap; margin: 0; }
+.ai-body__de { font-size: 14px; line-height: 1.7; white-space: pre-wrap; color: #cfe9df; border-left: 3px solid var(--accent); padding-left: 10px; margin: 0; }
+.ai-body__thinking { color: var(--muted); font-size: 13px; margin: 0; }
+.ai-body__error { color: #fca5a5; font-size: 13px; margin: 0; }
+.ai-body__cursor { display: inline-block; width: 7px; height: 14px; background: var(--accent); vertical-align: -2px; animation: aiBlink 1s steps(2) infinite; }
+.ai-body__foot { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; margin: 0; }
+@keyframes aiBlink { 50% { opacity: 0; } }

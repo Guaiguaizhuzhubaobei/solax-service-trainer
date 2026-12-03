@@ -69,6 +69,11 @@
       </div>
       <p id="suggest-meta" class="suggest-meta muted">等待转写…</p>
 
+      <section id="ai-block" class="suggest-block ai-block" aria-labelledby="ai-title" hidden>
+        <h3 id="ai-title" class="suggest-block__title">AI 补充回答 <span id="ai-badge" class="muted"></span></h3>
+        <div id="ai-body" class="ai-body" aria-live="polite"></div>
+      </section>
+
       <section class="suggest-block" aria-labelledby="suggest-faq-title">
         <h3 id="suggest-faq-title" class="suggest-block__title">FAQ 匹配 <span class="muted">· 前 3</span></h3>
         <div id="suggest-faq" class="suggest-list"></div>

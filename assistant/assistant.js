@@ -15,6 +15,16 @@
   var MAX_RESTARTS = 3;
   var SUGGEST_DELAY = 300;
 
+  /* 知识库未命中时用 AI 兜底：DeepSeek 流式，目标 2 秒内给中德双语。 */
+  var AI_ON = true;
+  var AI_ENDPOINT = 'https://api.deepseek.com/chat/completions';
+  var AI_MODEL = 'deepseek-chat';
+  var AI_HIT_THRESHOLD = 2.0;   /* FAQ 最高分低于该值视为知识库未命中 */
+  var AI_TIMEOUT_MS = 6000;
+  var AI_MAX_TOKENS = 300;
+  var AI_CACHE_MAX = 60;
+  var AI_CACHE_KEY = 'solaxAiCache.v1';
+
   var STOPWORDS = {};
   ('der die das und oder nicht kein ist sind war hat haben mit für von auf bei im in ' +
     'den dem des ein eine einen zu sich auch als aus wenn dann aber wie was wir sie ich du es')
@@ -40,6 +50,7 @@
     mediaStream: null,
     bound: false,
     suggestTimer: null,
+    ai: { cfg: null, cache: null, ctrl: null, seq: 0 },
     toastTimer: null
   };
 
@@ -99,9 +110,19 @@
    * 文本归一化与知识库打分（对应 kb.match 规则）
    * ------------------------------------------------------------------ */
 
-  function normalize(value) {
+  /* 德语变音折叠：ASR 常输出 ae/oe/ue/ss 形式，知识库标签是 ä/ö/ü/ß。
+   * 两边都折叠后，"laeuft" 与 "läuft"、"heiss" 与 "heiß" 才能匹配。 */
+  function foldUmlauts(value) {
     return String(value === undefined || value === null ? '' : value)
-      .toLowerCase()
+      .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+  }
+
+  function foldText(value) {
+    return foldUmlauts(String(value === undefined || value === null ? '' : value).toLowerCase());
+  }
+
+  function normalize(value) {
+    return foldText(value)
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -148,12 +169,44 @@
     return 0;
   }
 
+  /* 口语同义补充：知识库标签覆盖不到的常见说法（按词命中，权重低于正式标签）。
+   * 只在同义上补分，不改变原有标签打分规则。 */
+  var FAQ_SYNONYMS = {
+    grid_fault: [['netzausfall', 1.0], ['kein netz', 1.0], ['speist nicht', 0.9], ['einspeisung', 0.6], ['stromnetz', 0.8]],
+    no_output: [['erzeugt', 0.8], ['keinen strom', 1.0], ['keine strom', 1.0], ['keine spannung', 0.9], ['ausgang', 0.7]],
+    low_yield: [['weniger strom', 0.9], ['geringer', 0.9], ['schwache leistung', 1.0], ['minderertrag', 1.0]],
+    overtemp: [['heiss', 1.0], ['heiß', 1.0], ['warm', 0.8], ['abschalten', 0.7], ['temperatur', 0.9], ['kuehlung', 0.8]],
+    fan_fault: [['geraeusch', 1.0], ['geräusch', 1.0], ['laut', 0.8], ['luefter', 1.0], ['kuehler', 0.8], ['dreht nicht', 0.9]],
+    battery_not_charging: [['laedt nicht', 1.2], ['lädt nicht', 1.2], ['nicht geladen', 1.0], ['soc', 0.6], ['speicher', 0.7]],
+    battery_discharge: [['entlaedt', 1.4], ['entlädt', 1.4], ['entlaedt nicht', 1.2], ['entlädt nicht', 1.2], ['kein strom bei', 0.9], ['notstrom', 0.8], ['entladen', 1.0]],
+    comm_offline: [['keine verbindung', 1.0], ['nicht verbunden', 1.0], ['datenlogger', 1.0], ['router', 0.7], ['grau', 0.6]],
+    monitoring: [['aktualisiert nicht', 1.2], ['keine daten', 1.0], ['portal', 0.8], ['app', 0.6]],
+    error_code: [['fehlercode', 1.0], ['alarm', 0.9], ['warnung', 0.9], ['blinkt', 0.8], ['display zeigt', 0.8]],
+    firmware: [['update', 0.9], ['aktualisieren', 0.8], ['software', 0.6], ['version', 0.8]],
+    install_commission: [['inbetriebnahme', 1.0], ['ct klemme', 1.0], ['zaehler', 0.7], ['verdrahtung', 1.0], ['einrichten', 0.7]],
+    derating: [['abgeregelt', 1.2], ['gedrosselt', 1.2], ['verliere leistung', 0.9], ['begrenzung', 0.8]],
+    warranty_rma: [['garantie', 1.0], ['austausch', 0.9], ['reparatur', 0.9], ['reklamation', 1.0], ['seriennummer', 0.8]],
+    spare_parts: [['ersatzteil', 1.0], ['kaufen', 0.6], ['lieferzeit', 0.8], ['preis', 0.7]],
+    eps_backup: [['stromausfall', 1.0], ['notstrom', 1.0], ['ersatzstrom', 1.0], ['inselbetrieb', 0.9]],
+    grid_voltage_fault: [['ie03', 1.2], ['netzspannung', 1.0], ['ueberspannung', 0.9], ['spannung zu hoch', 1.0]],
+    bus_voltage_fault: [['busspannung', 1.2], ['bus voltage', 1.2], ['bus fehler', 1.0], ['bus fault', 1.0]],
+    isolation_fault: [['isolation', 1.0], ['isolationsfehler', 1.2], ['isolationswiderstand', 1.0], ['erdung', 0.7]],
+    ct_meter_fault: [['ie37', 1.2], ['ct zaehler', 1.2], ['ct richtung', 1.0], ['zaehler falsch', 1.0], ['messung falsch', 1.0]],
+    battery_low_load: [['kleiner last', 1.2], ['geringe last', 1.2], ['hotstandby', 1.0], ['kleine last', 1.2]],
+    dongle_4g: [['4g', 1.0], ['sim karte', 1.2], ['dongle', 1.0], ['register sn', 1.0], ['lte', 0.8]],
+    export_control_setting: [['einspeisebegrenzung', 1.2], ['export limit', 1.0], ['null einspeisung', 1.2], ['nicht einspeisen', 0.9]],
+    super_backup: [['super backup', 1.2], ['ohne batterie', 1.0], ['ohne speicher', 1.0]]
+  };
+
   function scoreFaq(text, faq) {
     if (!faq || !faq.tags) return 0;
     var total = 0;
     ['de', 'zh'].forEach(function (key) {
       var list = faq.tags[key] || [];
       list.forEach(function (tag) { total += scoreTag(text, tag); });
+    });
+    (FAQ_SYNONYMS[faq.id] || []).forEach(function (pair) {
+      if (wordMatch(text, pair[0])) total += pair[1];
     });
     return Math.round(total * 100) / 100;
   }
@@ -182,7 +235,7 @@
   }
 
   function extractKeywords(text) {
-    var lower = String(text === undefined || text === null ? '' : text).toLowerCase();
+    var lower = foldText(text);
     var parts = lower.split(/[^\p{L}\p{N}]+/u);
     var seen = {};
     var out = [];
@@ -203,8 +256,11 @@
     if (!words.length) return [];
     var hits = [];
     (articles || []).forEach(function (article, index) {
-      var title = String(article.title || '').toLowerCase();
-      var body = String(article.text || '').toLowerCase();
+      if (!article.__fold) {
+        article.__fold = { title: foldText(article.title || ''), body: foldText(article.text || '') };
+      }
+      var title = article.__fold.title;
+      var body = article.__fold.body;
       var score = 0;
       words.forEach(function (word) {
         score += countOccurrences(title, word, 2) * 3;
@@ -629,6 +685,260 @@
 
     renderFaqs(faqs);
     renderArticles(articles, words);
+
+    /* 知识库没命中 → AI 兜底；命中则毫秒级返回，不打扰 AI */
+    var best = faqs.length ? faqs[0].score : 0;
+    var lastTs = lines.length ? lines[lines.length - 1].ts : Date.now();
+    if (best < AI_HIT_THRESHOLD) {
+      state.ai.seq += 1;
+      askAi(text, state.ai.seq, lastTs);
+    } else {
+      aiAbort();
+      el.aiBlock.hidden = true;
+      if (el.aiBody) clearNode(el.aiBody);
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * AI 兜底：知识库没答案时，调用 DeepSeek 流式生成中德双语建议
+   * ------------------------------------------------------------------ */
+
+  function loadAiConfig() {
+    var cfg = null;
+    try {
+      var raw = sessionStorage.getItem('solax.ai');
+      if (raw) cfg = JSON.parse(raw);
+    } catch (e) { cfg = null; }
+    if (!cfg && window.SOLAX_AI) cfg = window.SOLAX_AI;
+    if (!cfg || !cfg.key) return null;
+    return {
+      key: String(cfg.key),
+      model: cfg.model || AI_MODEL,
+      endpoint: cfg.endpoint || AI_ENDPOINT
+    };
+  }
+
+  function aiCacheLoad() {
+    if (state.ai.cache) return state.ai.cache;
+    var cache = {};
+    try {
+      var raw = sessionStorage.getItem(AI_CACHE_KEY);
+      if (raw) cache = JSON.parse(raw) || {};
+    } catch (e) { cache = {}; }
+    state.ai.cache = cache;
+    return cache;
+  }
+
+  function aiCacheSave(key, value) {
+    var cache = aiCacheLoad();
+    cache[key] = value;
+    var keys = Object.keys(cache);
+    while (keys.length > AI_CACHE_MAX) delete cache[keys.shift()];
+    try { sessionStorage.setItem(AI_CACHE_KEY, JSON.stringify(cache)); } catch (e) { /* 忽略 */ }
+  }
+
+  function aiCtx() {
+    /* 给 AI 的检索上下文：最相关的一篇官方文章标题 + 摘要，减少瞎编也省时间 */
+    var call = viewedCall();
+    if (!call || !state.kb) return '';
+    var text = normalize(call.lines.slice(-3).map(function (l) { return l.text; }).join(' '));
+    if (!text) return '';
+    var words = extractKeywords(text);
+    var hits = pickArticles(text, state.kb.articles, 1, words);
+    return hits.map(function (hit) {
+      var a = hit.article;
+      return '- ' + (a.title || '') + '\n' + String(a.text || '').replace(/\s+/g, ' ').slice(0, 300);
+    }).join('\n');
+  }
+
+  function aiRender(parts) {
+    el.aiBlock.hidden = false;
+    clearNode(el.aiBody);
+    if (parts.thinking) {
+      el.aiBody.appendChild(make('p', 'ai-body__thinking', parts.thinking));
+      if (el.aiBadge) el.aiBadge.textContent = '生成中…';
+      return;
+    }
+    if (parts.error) {
+      el.aiBody.appendChild(make('p', 'ai-body__error', parts.error));
+      if (el.aiBadge) el.aiBadge.textContent = '不可用';
+      return;
+    }
+    if (parts.zh) {
+      var rowZh = make('div', 'ai-body__row');
+      rowZh.appendChild(make('span', 'ai-body__label', '中文方案 · 可直接照做'));
+      var zh = make('p', 'ai-body__zh', parts.zh);
+      if (parts.streaming && !parts.de) zh.appendChild(make('span', 'ai-body__cursor'));
+      rowZh.appendChild(zh);
+      el.aiBody.appendChild(rowZh);
+    }
+    if (parts.de) {
+      var rowDe = make('div', 'ai-body__row');
+      rowDe.appendChild(make('span', 'ai-body__label', '德语回复 · 可直接念给客户'));
+      var de = make('p', 'ai-body__de', parts.de);
+      de.setAttribute('lang', 'de');
+      if (parts.streaming) de.appendChild(make('span', 'ai-body__cursor'));
+      rowDe.appendChild(de);
+      el.aiBody.appendChild(rowDe);
+    }
+    var foot = make('p', 'ai-body__foot');
+    foot.appendChild(make('span', '', parts.footLeft || ''));
+    foot.appendChild(make('span', '', parts.footRight || ''));
+    el.aiBody.appendChild(foot);
+    if (el.aiBadge) el.aiBadge.textContent = parts.streaming ? 'AI 生成中…' : 'AI 生成';
+  }
+
+  function aiAbort() {
+    if (state.ai.ctrl) {
+      try { state.ai.ctrl.abort(); } catch (e) { /* 忽略 */ }
+      state.ai.ctrl = null;
+    }
+  }
+
+  function aiParse(buffer) {
+    var zh = '';
+    var de = '';
+    var zhAt = buffer.indexOf('[ZH]');
+    var deAt = buffer.indexOf('[DE]');
+    if (zhAt >= 0) {
+      var zhEnd = deAt > zhAt ? deAt : buffer.length;
+      zh = buffer.slice(zhAt + 4, zhEnd).trim();
+    }
+    if (deAt >= 0) de = buffer.slice(deAt + 4).trim();
+    if (!zh && !de) zh = buffer.replace(/\[\/?[A-Z]{2}\]/g, '').trim();
+    return { zh: zh, de: de };
+  }
+
+  function askAi(text, seq, lineTs) {
+    var cfg = loadAiConfig();
+    if (!AI_ON || !cfg) { el.aiBlock.hidden = true; return; }
+    var cache = aiCacheLoad();
+    if (cache[text]) {
+      aiRender({
+        zh: cache[text].zh, de: cache[text].de,
+        footLeft: '缓存命中（同一问题已问过）',
+        footRight: lineTs ? ('客户说完后 ' + ((Date.now() - lineTs) / 1000).toFixed(2) + ' s') : '0.0 s'
+      });
+      return;
+    }
+
+    aiAbort();
+    var ctrl = new AbortController();
+    state.ai.ctrl = ctrl;
+    var started = Date.now();
+    var firstAt = 0;
+    var acc = '';
+    var done = false;
+    var timer = 0;
+
+    aiRender({ thinking: '知识库没有直接答案，正在让 AI 生成中德双语方案…' });
+
+    timer = window.setTimeout(function () {
+      if (!done) { try { ctrl.abort(); } catch (e) { /* 忽略 */ } }
+    }, AI_TIMEOUT_MS);
+
+    function latency() {
+      if (!firstAt) return ((Date.now() - started) / 1000).toFixed(1) + ' s';
+      var first = ((firstAt - started) / 1000).toFixed(2);
+      var fromLine = lineTs ? ((firstAt - lineTs) / 1000).toFixed(2) + ' s' : '';
+      return (fromLine ? '客户说完后 ' + fromLine + ' 出首字' : '首字 ' + first + ' s');
+    }
+
+    function paint(streaming) {
+      var parts = aiParse(acc);
+      aiRender({
+        zh: parts.zh, de: parts.de, streaming: streaming,
+        footLeft: 'AI 生成 · 仅供培训参考',
+        footRight: latency()
+      });
+    }
+
+    function finish(ok, err) {
+      done = true;
+      window.clearTimeout(timer);
+      if (state.ai.seq !== seq) return;
+      if (!ok) {
+        aiRender({
+          error: (err && err.name === 'AbortError')
+            ? 'AI 请求超时或已被新问题打断；上方知识库结果仍可用。'
+            : 'AI 暂时不可用（' + (err && err.message ? err.message : '网络错误') + '）；先用上方知识库结果。'
+        });
+        return;
+      }
+      var parts = aiParse(acc);
+      if (parts.zh || parts.de) {
+        aiCacheSave(text, { zh: parts.zh, de: parts.de });
+        var total = ((Date.now() - started) / 1000).toFixed(1);
+        aiRender({
+          zh: parts.zh, de: parts.de, streaming: false,
+          footLeft: 'AI 生成 · 仅供培训参考',
+          footRight: '总用时 ' + total + ' s' + (firstAt ? ' · ' + latency() : '')
+        });
+      }
+    }
+
+    var body = {
+      model: cfg.model,
+      stream: true,
+      temperature: 0.3,
+      max_tokens: AI_MAX_TOKENS,
+      messages: [
+        {
+          role: 'system',
+          content: '你是 SolaX（艾罗能源）德国售后技术支持助手，熟悉光伏逆变器、储能电池、并网/离网、电表 CT、采集器、Export Control、EPS 备电。' +
+            '客户用德语描述问题。请严格按以下格式输出，不要任何多余内容：\n' +
+            '[ZH] 中文处理方案：2-3 句、不超过 100 字，给可执行排查步骤，必要时说明要客户提供机型/SN/故障码。\n' +
+            '[DE] 德语客户回复：2-3 句、不超过 55 词，Sie-Form，礼貌简洁，可直接念给客户。'
+        },
+        {
+          role: 'user',
+          content: (aiCtx() ? '可能相关的官方资料：\n' + aiCtx() + '\n\n' : '') + '客户说：' + text
+        }
+      ]
+    };
+
+    fetch(cfg.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    }).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      var reader = resp.body.getReader();
+      var decoder = new TextDecoder('utf-8');
+      var lineBuf = '';
+      function pump() {
+        return reader.read().then(function (chunk) {
+          if (chunk.done) return;
+          lineBuf += decoder.decode(chunk.value, { stream: true });
+          var lines = lineBuf.split('\n');
+          lineBuf = lines.pop();
+          var added = false;
+          for (var i = 0; i < lines.length; i += 1) {
+            var line = lines[i].trim();
+            if (line.indexOf('data:') !== 0) continue;
+            var data = line.slice(5).trim();
+            if (data === '[DONE]') continue;
+            try {
+              var obj = JSON.parse(data);
+              var delta = obj.choices && obj.choices[0] && obj.choices[0].delta;
+              if (delta && delta.content) {
+                if (!firstAt) firstAt = Date.now();
+                acc += delta.content;
+                added = true;
+              }
+            } catch (e) { /* 半行忽略 */ }
+          }
+          if (added) paint(true);
+          return pump();
+        });
+      }
+      return pump();
+    }).then(function () {
+      finish(true);
+    }).catch(function (err) {
+      finish(false, err);
+    });
   }
 
   function scheduleSuggestions(delay) {
@@ -1057,6 +1367,9 @@
     el.suggestFaq = $('suggest-faq');
     el.suggestArticles = $('suggest-articles');
     el.suggestMeta = $('suggest-meta');
+    el.aiBlock = $('ai-block');
+    el.aiBody = $('ai-body');
+    el.aiBadge = $('ai-badge');
     el.callSelect = $('call-select');
     el.callSelectWrap = el.callSelect ? el.callSelect.parentNode : null;
     el.callDelete = $('call-delete');

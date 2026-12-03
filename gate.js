@@ -26,11 +26,19 @@
   }
 
   function installFiles(files) {
-    var order = ['data', 'kb'];
+    var order = ['data', 'kb', 'ai'];
     order.forEach(function (name) {
       var f = null;
       for (var i = 0; i < files.length; i++) if (files[i].name === name) f = files[i];
-      if (f) boot(f.text);
+      if (!f) return;
+      if (name === 'ai') {
+        try {
+          window.SOLAX_AI = JSON.parse(f.text);
+          sessionStorage.setItem('solax.ai', f.text);
+        } catch (e) { /* 配置坏了就当没有 */ }
+        return;
+      }
+      boot(f.text);
     });
     if (window.SOLAX_DATA) sessionStorage.setItem(KEY_DATA, JSON.stringify(window.SOLAX_DATA));
     if (window.SOLAX_KB) sessionStorage.setItem(KEY_KB, JSON.stringify(window.SOLAX_KB));
