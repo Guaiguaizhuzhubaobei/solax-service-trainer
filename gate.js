@@ -1,0 +1,163 @@
+/* =========================================================================
+   gate.js · 密码门 + 解密引导
+   页面本身是空壳；知识内容（data.js / kb-data.js）以 AES-256-GCM 密文存放，
+   输入正确密码后在浏览器端解密并挂载。解密结果只存 sessionStorage（本标签页）。
+   ========================================================================= */
+(function () {
+  'use strict';
+
+  var P = window.__SOLAX_PAYLOAD;
+  var KEY_PAYLOAD = 'solax.payload';
+  var KEY_KB = 'solax.kb';
+  var KEY_DATA = 'solax.data';
+  var KEY_UNLOCKED = 'solax.unlocked';
+
+  function b64ToBytes(b64) {
+    var bin = atob(b64);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function boot(text) {
+    var script = document.createElement('script');
+    script.textContent = text;
+    document.head.appendChild(script);
+  }
+
+  function installFiles(files) {
+    var order = ['data', 'kb'];
+    order.forEach(function (name) {
+      var f = null;
+      for (var i = 0; i < files.length; i++) if (files[i].name === name) f = files[i];
+      if (f) boot(f.text);
+    });
+    if (window.SOLAX_DATA) sessionStorage.setItem(KEY_DATA, JSON.stringify(window.SOLAX_DATA));
+    if (window.SOLAX_KB) sessionStorage.setItem(KEY_KB, JSON.stringify(window.SOLAX_KB));
+  }
+
+  function mountApp() {
+    var s = document.createElement('script');
+    s.src = 'app.js';
+    s.onload = function () { reveal(); };
+    s.onerror = function () { showError('app.js 加载失败，请刷新重试。'); };
+    document.body.appendChild(s);
+  }
+
+  function reveal() {
+    var gate = document.getElementById('gate');
+    if (gate) gate.remove();
+    document.documentElement.classList.remove('gate-locked');
+    if (window.SOLAX_GATE_ON_UNLOCK) window.SOLAX_GATE_ON_UNLOCK();
+  }
+
+  function showError(msg) {
+    var box = document.getElementById('gate-error');
+    if (box) { box.textContent = msg; box.classList.add('is-visible'); }
+  }
+
+  async function deriveKey(password, saltB64, iter) {
+    var enc = new TextEncoder();
+    var baseKey = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: b64ToBytes(saltB64), iterations: iter, hash: 'SHA-256' },
+      baseKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt']
+    );
+  }
+
+  async function decryptAll(password) {
+    var key = await deriveKey(password, P.salt, P.iter);
+    var dec = new TextDecoder('utf-8');
+    var files = [];
+    for (var i = 0; i < P.files.length; i++) {
+      var f = P.files[i];
+      var raw = b64ToBytes(f.data);
+      var iv = b64ToBytes(f.iv);
+      var tag = raw.slice(raw.length - 16);
+      var body = raw.slice(0, raw.length - 16);
+      var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv, tagLength: 128 }, key, concat(body, tag));
+      files.push({ name: f.name, text: dec.decode(plain) });
+    }
+    return files;
+  }
+
+  function concat(a, b) {
+    var out = new Uint8Array(a.length + b.length);
+    out.set(a, 0);
+    out.set(b, a.length);
+    return out;
+  }
+
+  function buildGate() {
+    var gate = document.createElement('div');
+    gate.id = 'gate';
+    gate.innerHTML =
+      '<div class="gate__panel">' +
+      '<div class="gate__logo">⚡ SolaX Service Trainer</div>' +
+      '<h1 class="gate__title">Zugang geschützt · 此站需要密码</h1>' +
+      '<p class="gate__sub">输入访问密码后解锁训练内容（产品、德语训练、知识库、通话助手）。</p>' +
+      '<div class="gate__row">' +
+      '<input id="gate-pw" class="gate__input" type="password" autocomplete="current-password" placeholder="访问密码 / Passwort" lang="de" />' +
+      '<button id="gate-go" class="btn btn--primary" type="button">进入</button>' +
+      '</div>' +
+      '<p id="gate-error" class="gate__error"></p>' +
+      '<p class="gate__hint muted">密码由管理员提供。解锁后本标签页内免密；关闭浏览器的本标签页后需重新输入。</p>' +
+      '</div>';
+    document.body.appendChild(gate);
+    document.documentElement.classList.add('gate-locked');
+
+    var input = document.getElementById('gate-pw');
+    var btn = document.getElementById('gate-go');
+    var busy = false;
+
+    async function attempt() {
+      if (busy) return;
+      var pw = (input.value || '').trim();
+      if (!pw) { showError('请输入密码。'); return; }
+      busy = true;
+      btn.disabled = true;
+      btn.textContent = '解锁中…';
+      try {
+        var files = await decryptAll(pw);
+        sessionStorage.setItem(KEY_PAYLOAD, JSON.stringify(files));
+        sessionStorage.setItem(KEY_UNLOCKED, '1');
+        installFiles(files);
+        mountApp();
+      } catch (e) {
+        showError('密码不正确，请重试。');
+        btn.disabled = false;
+        btn.textContent = '进入';
+        busy = false;
+        input.select();
+      }
+    }
+
+    btn.addEventListener('click', attempt);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') attempt(); });
+    input.focus();
+  }
+
+  function start() {
+    if (!P) {
+      document.body.insertAdjacentHTML('beforeend', '<p style="padding:40px;color:#f66">缺少安全载荷 secure/payload.js，请重新部署。</p>');
+      return;
+    }
+    var cached = null;
+    try { cached = sessionStorage.getItem(KEY_PAYLOAD); } catch (e) { cached = null; }
+    if (cached) {
+      try {
+        var files = JSON.parse(cached);
+        installFiles(files);
+        mountApp();
+        return;
+      } catch (e) { /* 缓存坏了就走密码流程 */ }
+    }
+    buildGate();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SolaX Service Trainer：面向准备应聘艾罗能源（SolaX）德国技术服务岗的中文母语者，训练产品知识、技术服务能力与德语客户沟通（A2–B1）。">
+<title>SolaX Service Trainer · 艾罗能源德国技术服务训练营</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip-link" href="#view-root" lang="de">Zum Inhalt springen</a>
+
+<header class="site-header">
+  <a class="brand" href="#" data-view="dashboard" lang="de">
+    <span class="brand__logo" aria-hidden="true">⚡</span>
+    <span>SolaX Service Trainer</span>
+  </a>
+  <nav class="main-nav" aria-label="Hauptnavigation" lang="de">
+    <a href="#dashboard" data-view="dashboard" aria-current="page">Übersicht</a>
+    <a href="#products" data-view="products">Produkte</a>
+    <a href="#skills" data-view="skills">Service-Kompetenzen</a>
+    <a href="#trainer" data-view="trainer">Deutsch-Training</a>
+    <a href="#quiz" data-view="quiz">Prüfung</a>
+    <a href="#wissen" data-view="wissen">Wissen</a>
+    <a href="assistant/index.html" class="nav-assistant">📞 通话助手</a>
+  </nav>
+  <div id="progress-chip" class="header-progress">
+    <span class="muted" lang="zh-CN">掌握进度</span>
+    <div class="progress" role="progressbar" aria-label="Lernfortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="progress__bar"></div>
+    </div>
+  </div>
+</header>
+
+<main id="view-root" class="view-root" tabindex="-1">
+  <section id="view-dashboard" class="view" data-view-section="dashboard">
+    <div class="view-head">
+      <p class="kicker" lang="de">SolaX · Technischer Service · Deutschland</p>
+      <h1 lang="zh-CN">艾罗能源德国技术服务训练营</h1>
+      <p class="view-sub" lang="zh-CN">产品知识、技术服务能力与德语客户沟通，三合一训练。所有技术参数均为培训示例值。</p>
+    </div>
+    <div id="dashboard-content"></div>
+  </section>
+
+  <section id="view-products" class="view" data-view-section="products" hidden>
+    <div class="view-head">
+      <p class="kicker" lang="de">Produktportfolio</p>
+      <h2 lang="zh-CN">产品线</h2>
+      <p class="view-sub" lang="zh-CN">逆变器、电池、一体机 ESS、组串逆变器与软件平台：德语名称 + 中文解释 + 常见故障点。</p>
+    </div>
+    <div id="product-filters" class="toolbar" role="group" aria-label="Produktkategorien"></div>
+    <div id="product-grid" class="grid"></div>
+  </section>
+
+  <section id="view-skills" class="view" data-view-section="skills" hidden>
+    <div class="view-head">
+      <p class="kicker" lang="de">Service-Kompetenzen</p>
+      <h2 lang="zh-CN">技术服务能力</h2>
+      <p class="view-sub" lang="zh-CN">德国技术服务工程师（Technischer Support / Kundendienst）的六大能力域：职责、流程、排障思路与德语表达。</p>
+    </div>
+    <div id="skills-grid" class="grid"></div>
+  </section>
+
+  <section id="view-trainer" class="view" data-view-section="trainer" hidden>
+    <div class="view-head">
+      <p class="kicker" lang="de">Deutsch-Training</p>
+      <h2 lang="zh-CN">德语训练</h2>
+      <p class="view-sub" lang="zh-CN">闪卡记术语、客服场景练对话、Redemittel 背句型——全部使用正式的 Sie-Form。</p>
+    </div>
+    <div class="trainer-tabs" role="tablist" aria-label="Deutsch-Training">
+      <button class="tab-btn is-active" type="button" data-tab="flashcards" role="tab" aria-selected="true" aria-controls="panel-flashcards">Flashcards</button>
+      <button class="tab-btn" type="button" data-tab="scenarios" role="tab" aria-selected="false" aria-controls="panel-scenarios">Szenarien</button>
+      <button class="tab-btn" type="button" data-tab="phrases" role="tab" aria-selected="false" aria-controls="panel-phrases">Redemittel</button>
+    </div>
+    <div class="tab-panels">
+      <div id="panel-flashcards" class="tab-panel" role="tabpanel" aria-label="Flashcards"></div>
+      <div id="panel-scenarios" class="tab-panel" role="tabpanel" aria-label="Szenarien" hidden></div>
+      <div id="panel-phrases" class="tab-panel" role="tabpanel" aria-label="Redemittel" hidden></div>
+    </div>
+  </section>
+
+  <section id="view-quiz" class="view" data-view-section="quiz" hidden>
+    <div class="view-head">
+      <p class="kicker" lang="de">Prüfung</p>
+      <h2 lang="zh-CN">测验</h2>
+      <p class="view-sub" lang="zh-CN">24 道题：产品知识、德语表达、服务流程。选完立即判分并给出解析。</p>
+    </div>
+    <div id="quiz-content"></div>
+  </section>
+
+  <section id="view-wissen" class="view" data-view-section="wissen" hidden>
+    <div class="view-head">
+      <p class="kicker" lang="de">Wissen &amp; Praxis</p>
+      <h2 lang="zh-CN">知识库实战</h2>
+      <p class="view-sub" lang="zh-CN">来自 SolaX 官方知识库的 24 条高频问题与 387 篇德/英文章：查答案、听德语原句、把答案练成自己的话。</p>
+    </div>
+    <div class="kb-toolbar">
+      <input id="kb-search" class="kb-search" type="search" autocomplete="off"
+             placeholder="搜索关键词，例如 Netzfehler / 电池不充电 / RMA" aria-label="知识库搜索">
+      <div id="kb-lang" class="kb-lang" role="group" aria-label="Sprache filtern">
+        <button class="kb-lang__btn is-active" type="button" data-kblang="all">Alle</button>
+        <button class="kb-lang__btn" type="button" data-kblang="de">Deutsch</button>
+        <button class="kb-lang__btn" type="button" data-kblang="en">English</button>
+      </div>
+      <div id="kb-tabs" class="kb-tabs" role="tablist" aria-label="Wissensbereich">
+        <button class="kb-tab is-active" type="button" data-kbtab="faq" role="tab" aria-selected="true">FAQ · 24</button>
+        <button class="kb-tab" type="button" data-kbtab="articles" role="tab" aria-selected="false">Artikel · 387</button>
+      </div>
+    </div>
+    <p id="kb-count" class="kb-count muted" aria-live="polite"></p>
+    <div id="kb-body" class="kb-body"></div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <p class="muted" lang="de">Alle technischen Angaben sind Schulungswerte – verbindlich sind die offiziellen Datenblätter.</p>
+  <p class="muted" lang="zh-CN">SolaX Service Trainer · Version 3.0.0 · Stand 2026-12-03 · 培训用 · 非官方</p>
+</footer>
+<script src="secure/payload.js"></script>
+<script src="gate.js"></script>
+
+</body>
+</html>
