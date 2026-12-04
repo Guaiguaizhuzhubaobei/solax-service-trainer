@@ -1,10 +1,10 @@
 {
-  "built": "2026-12-04T18:07:51.080Z",
-  "version": "4.0.0",
+  "built": "2026-12-04T19:42:54.225Z",
+  "version": "4.1.0",
   "files": [
     {
       "path": "app.js",
-      "size": 54882
+      "size": 55324
     },
     {
       "path": "assistant/assistant.css",
@@ -24,15 +24,15 @@
     },
     {
       "path": "index.html",
-      "size": 6730
+      "size": 6729
     },
     {
       "path": "secure/payload.js",
-      "size": 214636
+      "size": 239492
     },
     {
       "path": "styles.css",
-      "size": 35077
+      "size": 35249
     }
   ]
 }

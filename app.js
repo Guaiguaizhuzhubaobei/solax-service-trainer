@@ -185,7 +185,7 @@
       ['② Service-Kompetenzen', '对照 6 大能力域做自评，勾掉已经会的，留下不会的。'],
       ['③ Deutsch-Training', '术语闪卡 + 场景对话 + Redemittel；场景练完用「用自己的话复述」验收。'],
       ['④ Prüfung', '24 题小测，错题回到对应模块补，直到稳定 80% 以上。'],
-      ['⑤ Wissen', '到知识库查 24 条高频 FAQ 与 387 篇官方文章，把客户真实问法练成自己的德语回答。']
+      ['⑤ Wissen', '到知识库查高频 FAQ 与官方文章，把客户真实问法练成自己的德语回答。']
     ].forEach(function (line) {
       var li = el('li');
       li.appendChild(document.createTextNode(line[0] + '：' + line[1]));
@@ -906,6 +906,10 @@
           .concat(tags.de || [], tags.en || [], tags.zh || []).join(' ');
         return kbHit(hay, q);
       });
+      var faqTab = document.querySelector('[data-kbtab="faq"]');
+      if (faqTab) faqTab.textContent = 'FAQ · ' + (KB.faq || []).length;
+      var artTab = document.querySelector('[data-kbtab="articles"]');
+      if (artTab) artTab.textContent = 'Artikel · ' + (KB.articles || []).length;
       if (count) count.textContent = 'FAQ ' + faqs.length + ' / ' + (KB.faq || []).length + ' 条';
       if (!faqs.length) { body.appendChild(txt('p', 'kb-empty', '没有匹配的 FAQ，换个关键词试试。')); return; }
       faqs.forEach(function (f) {
@@ -913,6 +917,9 @@
         var head = el('h3', 'kb-card__q'); head.textContent = f.q_zh; head.setAttribute('lang', 'zh-CN');
         card.appendChild(head);
         var tags = el('div', 'kb-card__tags');
+        if (f.source === 'feishu') {
+          var srcTag = el('span', 'kb-tag kb-tag--src'); srcTag.textContent = '内部 FAQ'; tags.appendChild(srcTag);
+        }
         var list = (f.tags && (f.tags.de || []).concat(f.tags.zh || [])) || [];
         list.slice(0, 5).forEach(function (t) {
           var tag = el('span', 'kb-tag'); tag.textContent = t; tags.appendChild(tag);
