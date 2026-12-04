@@ -1376,6 +1376,71 @@
     }
   }
 
+  // ---------- v3.8 本机监听（任意浏览器）：本机服务抓系统声，页面只轮询 ----------
+  function postControl(payload) {
+    return fetch(LOCAL_ORIGIN + '/api/control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {})
+    }).then(function (r) { return r.json(); });
+  }
+
+  function startLocalListen() {
+    if (!state.localService) {
+      captureHint('没检测到本机通话助手服务（127.0.0.1:8787）。请先启动「通话助手」，刷新本页再试。', true);
+      return;
+    }
+    var lang = (el.langSelect && el.langSelect.value) || 'de';
+    fetch(LOCAL_ORIGIN + '/api/lang?lang=' + encodeURIComponent(lang), { method: 'POST' }).catch(function () {});
+    postControl({ cmd: 'start', title: '网页捕获（Zendesk）' }).then(function (r) {
+      if (!r || r.ok === false) {
+        captureHint('本机服务拒绝启动：' + ((r && r.error) || '未知错误'), true);
+        return;
+      }
+      state.localCapOn = true;
+      state.localSince = 0;
+      captureHint('已让本机服务开始听系统声音（任意浏览器都可用）。对方说话后约 1–2 秒出现德语转写。');
+      if (el.btnLocalCap) {
+        el.btnLocalCap.classList.add('is-recording');
+        el.btnLocalCap.textContent = '⏹ 停止本机监听';
+      }
+      pollLocalLive();
+    }).catch(function (e) {
+      captureHint('连接本机服务失败：' + e, true);
+    });
+  }
+
+  function stopLocalListen() {
+    state.localCapOn = false;
+    postControl({ cmd: 'stop' }).catch(function () {});
+    if (el.btnLocalCap) {
+      el.btnLocalCap.classList.remove('is-recording');
+      el.btnLocalCap.textContent = '🖥 本机监听（任意浏览器）';
+    }
+    captureHint('已停止本机监听。');
+  }
+
+  function pollLocalLive() {
+    if (!state.localCapOn) return;
+    fetch(LOCAL_ORIGIN + '/api/live?since=' + state.localSince, { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        (d.lines || []).forEach(function (l) {
+          state.localSince = Math.max(state.localSince, l.seq || 0);
+          var keep = state.speaker;
+          state.speaker = (l.speaker === 'agent') ? 'agent' : 'customer';
+          addLine(l.text);
+          state.speaker = keep;
+        });
+      })
+      .catch(function () {})
+      .then(function () { setTimeout(pollLocalLive, 800); });
+  }
+
+  function toggleLocalListen() {
+    if (state.localCapOn) stopLocalListen(); else startLocalListen();
+  }
+
   function startCapture() {
     if (state.capture && state.capture.stream && !state.capture.stopped) {
       stopCapture();
@@ -1853,6 +1918,7 @@
     el.btnAuto = $('btn-autolisten');
     el.localTools = $('local-tools');
     el.btnCapture = $('btn-capture');
+    el.btnLocalCap = $('btn-localcap');
     el.captureHint = $('capture-hint');
   }
 
@@ -1872,6 +1938,7 @@
     if (el.btnTranslate) el.btnTranslate.addEventListener('click', toggleTranslate);
     if (el.btnAuto) el.btnAuto.addEventListener('click', toggleAutoListen);
     if (el.btnCapture) el.btnCapture.addEventListener('click', startCapture);
+    if (el.btnLocalCap) el.btnLocalCap.addEventListener('click', toggleLocalListen);
 
     Array.prototype.slice.call(document.querySelectorAll('input[name="speaker"]'))
       .forEach(function (radio) {

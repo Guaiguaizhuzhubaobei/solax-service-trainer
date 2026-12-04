@@ -1,6 +1,6 @@
 {
-  "built": "2026-12-04T05:53:48.569Z",
-  "version": "3.7.0",
+  "built": "2026-12-04T06:03:51.193Z",
+  "version": "3.8.0",
   "files": [
     {
       "path": "app.js",
@@ -12,11 +12,11 @@
     },
     {
       "path": "assistant/assistant.js",
-      "size": 70808
+      "size": 73491
     },
     {
       "path": "assistant/index.html",
-      "size": 6182
+      "size": 6400
     },
     {
       "path": "gate.js",
