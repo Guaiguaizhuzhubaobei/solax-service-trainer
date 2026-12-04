@@ -50,6 +50,7 @@
         <button id="export-txt" class="btn btn--ghost" type="button">导出 .txt</button>
         <button id="btn-capture" class="btn btn--ghost" type="button" title="抓取正在分享的标签页声音（需本机通话助手在运行）">捕获标签页音频</button>
         <button id="export-json" class="btn btn--ghost" type="button">导出 .json</button>
+        <button id="btn-summary" class="btn btn--primary" type="button" title="把这次通话整理成中文摘要 + 德语回访稿">📝 通话小结</button>
         <button id="btn-translate" class="btn" type="button">中文翻译：开</button>
         <button id="btn-autolisten" class="btn" type="button">自动监听：关</button>
       </div>
@@ -62,6 +63,17 @@
 
       <div id="capture-hint" class="capture-hint" hidden></div>
       <p id="asr-status" class="asr-status" role="status" aria-live="polite">页面加载中…</p>
+
+      <div id="summary-block" class="summary-block" hidden>
+        <div class="summary-block__head">
+          <h3 class="summary-block__title">通话小结 · Zusammenfassung</h3>
+          <div class="summary-block__actions">
+            <button id="summary-copy" class="btn btn--ghost" type="button">复制</button>
+            <button id="summary-close" class="btn btn--ghost" type="button">关闭</button>
+          </div>
+        </div>
+        <div id="summary-body" class="summary-block__body"></div>
+      </div>
 
       <div id="transcript" class="transcript">
         <p id="transcript-empty" class="empty-hint">还没有转写内容。点击「开始」说话，或在下方手动输入。</p>

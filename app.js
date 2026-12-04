@@ -937,6 +937,27 @@
       return;
     }
 
+    if (kb.tab === 'glossary') {
+      var terms = (DATA.glossary || []).filter(function (g) {
+        var hay = [g.de, g.zh, g.example, g.note, g.category].join(' ');
+        return kbHit(hay, q);
+      });
+      if (count) count.textContent = 'Vokabeln ' + terms.length + ' / ' + (DATA.glossary || []).length + ' 条';
+      if (!terms.length) { body.appendChild(txt('p', 'kb-empty', '没有匹配的术语，换个关键词试试。')); return; }
+      var wrap = el('div', 'kb-glossary');
+      terms.forEach(function (g) {
+        var card = el('article', 'kb-gcard');
+        var de = el('h3', 'kb-gcard__de'); de.textContent = g.de; de.setAttribute('lang', 'de');
+        var zh = el('p', 'kb-gcard__zh'); zh.textContent = g.zh;
+        var ex = el('p', 'kb-gcard__ex'); ex.textContent = g.example ? ('Beispiel: ' + g.example) : ''; ex.setAttribute('lang', 'de');
+        var note = el('p', 'kb-gcard__note'); note.textContent = g.note || '';
+        append(card, de, zh, ex, note);
+        wrap.appendChild(card);
+      });
+      body.appendChild(wrap);
+      return;
+    }
+
     var arts = (KB.articles || []).filter(function (a) {
       if (kb.lang === 'de' && a.lang !== 'de') return false;
       if (kb.lang === 'en' && a.lang !== 'en') return false;

@@ -562,6 +562,101 @@
     el.transcriptEmpty.hidden = hasLines || !!state.interim;
   }
 
+
+  /* ---------------- v3.7：通话小结 ---------------- */
+  var summaryRaw = '';
+
+  function transcriptForSummary() {
+    var call = viewedCall();
+    if (!call || !call.lines || !call.lines.length) return '';
+    return call.lines.slice(-40).map(function (l) {
+      return (l.speaker === 'customer' ? '客户' : '我') + ': ' + l.text +
+        (l.zh ? '  （中文：' + l.zh + '）' : '');
+    }).join('\n');
+  }
+
+  function aiKey() {
+    var cfg = (state.ai && state.ai.cfg) || loadAiConfig();
+    if (cfg && cfg.key) return cfg;
+    if (window.SOLAX_AI && window.SOLAX_AI.key) return window.SOLAX_AI;
+    return null;
+  }
+
+  function summaryRequest(prompt) {
+    var cfg = aiKey();
+    if (cfg && cfg.key) {
+      return fetch(cfg.endpoint || AI_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
+        body: JSON.stringify({
+          model: cfg.model || AI_MODEL,
+          messages: [
+            { role: 'system', content: '你是 SolaX 德国技术支持助理，用简体中文与德语回答，不编造官方承诺。' },
+            { role: 'user', content: prompt }
+          ],
+          max_tokens: 520, temperature: 0.2, stream: false
+        })
+      }).then(function (r) { return r.json(); })
+        .then(function (j) { return j.choices[0].message.content; });
+    }
+    if (state.localService) {
+      return fetch(LOCAL_ORIGIN + '/api/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: prompt, context: '' })
+      }).then(function (r) { return r.json(); })
+        .then(function (j) { return '[ZH] ' + (j.zh || '') + '\n[DE] ' + (j.de || ''); });
+    }
+    return Promise.reject(new Error('没有可用的 AI（在线需登录密码解锁；本机需启动通话助手）'));
+  }
+
+  function renderSummary(raw) {
+    summaryRaw = raw || '';
+    el.summaryBody.textContent = '';
+    var parts = [];
+    var re = /\[(ZH|DE|TODO)\]/g, m, last = null, start = 0;
+    while ((m = re.exec(raw))) {
+      if (last) parts.push({ tag: last, text: raw.slice(start, m.index).trim() });
+      last = m[1]; start = m.index + m[0].length;
+    }
+    if (last) parts.push({ tag: last, text: raw.slice(start).trim() });
+    if (!parts.length) { el.summaryBody.textContent = raw; return; }
+    parts.forEach(function (p) {
+      if (!p.text) return;
+      var lab = { ZH: '中文摘要 · Zusammenfassung', DE: '德语回访稿 · Kundenrückmeldung', TODO: '待确认 · Offene Punkte' }[p.tag] || p.tag;
+      var head = make('p', 'summary-label', lab);
+      head.style.cssText = 'margin:10px 0 2px;font-size:12px;letter-spacing:.04em;color:var(--accent);text-transform:uppercase';
+      var body = make('p', 'summary-text', p.text);
+      body.style.cssText = 'margin:0;white-space:pre-wrap';
+      el.summaryBody.appendChild(head);
+      el.summaryBody.appendChild(body);
+    });
+  }
+
+  function generateSummary() {
+    var text = transcriptForSummary();
+    if (!text) { toast('当前通话没有内容'); return; }
+    el.summaryBlock.hidden = false;
+    el.summaryBody.textContent = '正在生成通话小结…';
+    var prompt = '你是 SolaX 德国技术支持助理。根据下面的通话转写生成三段，每段必须以标记开头：\n' +
+      '[ZH] 中文工单摘要（2-4 句，含现象、已排查、结论或下一步）\n' +
+      '[DE] 德语客户回访稿（可直接发给客户，Sie 形式，最多 90 词）\n' +
+      '[TODO] 待确认事项（中文，1-3 条，用分号隔开）\n\n通话转写：\n' + text;
+    summaryRequest(prompt).then(function (raw) {
+      renderSummary(raw);
+    }).catch(function (err) {
+      el.summaryBody.textContent = '生成失败：' + (err && err.message ? err.message : err) + '（可点「复制」留空后手写）';
+    });
+  }
+
+  function copySummary() {
+    var txt = el.summaryBody.innerText || summaryRaw;
+    if (!txt) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { toast('通话小结已复制'); });
+    }
+  }
+
   function emptyHint(text) {
     return make('p', 'empty-hint', text);
   }
@@ -1733,6 +1828,11 @@
     el.stop = $('asr-stop');
     el.clear = $('clear-btn');
     el.exportTxt = $('export-txt');
+    el.btnSummary = $('btn-summary');
+    el.summaryBlock = $('summary-block');
+    el.summaryBody = $('summary-body');
+    el.summaryCopy = $('summary-copy');
+    el.summaryClose = $('summary-close');
     el.exportJson = $('export-json');
     el.status = $('asr-status');
     el.transcript = $('transcript');
@@ -1764,6 +1864,9 @@
     el.stop.addEventListener('click', stopAsr);
     el.clear.addEventListener('click', clearLive);
     el.exportTxt.addEventListener('click', function () { exportCall('txt'); });
+    if (el.btnSummary) el.btnSummary.addEventListener('click', generateSummary);
+    if (el.summaryCopy) el.summaryCopy.addEventListener('click', copySummary);
+    if (el.summaryClose) el.summaryClose.addEventListener('click', function () { el.summaryBlock.hidden = true; });
     el.exportJson.addEventListener('click', function () { exportCall('json'); });
     el.callDelete.addEventListener('click', deleteViewedCall);
     if (el.btnTranslate) el.btnTranslate.addEventListener('click', toggleTranslate);
