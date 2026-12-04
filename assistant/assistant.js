@@ -24,6 +24,9 @@
   var AI_MAX_TOKENS = 260;
   var AI_CACHE_MAX = 60;
   var AI_CACHE_KEY = 'solaxAiCache.v1';
+  var AI_MEMORY_KEY = 'solaxAiMemory.v1';   /* 长期记忆：问过的 AI 问答 */
+  var AI_MEMORY_MAX = 150;
+  var AI_DEBOUNCE_MS = 700;                  /* 同一句话停顿后才问，避免逐句重记 */
   var TR_CACHE_KEY = 'solaxTrCache.v1';
   var TR_MAX = 200;
   var TR_GLOSSARY = [
@@ -61,7 +64,8 @@
     mediaStream: null,
     bound: false,
     suggestTimer: null,
-    ai: { cfg: null, cache: null, ctrl: null, seq: 0 },
+    ai: { cfg: null, cache: null, ctrl: null, seq: 0, memory: null, timer: 0, lastQ: '' },
+    transcriptPinned: true,
     translateOn: true,
     trCache: null,
     autoListen: false,
@@ -560,6 +564,11 @@
     }
 
     el.transcriptEmpty.hidden = hasLines || !!state.interim;
+
+    /* v4.0：新内容自动滚到最新一句；如果用户手动往上翻，就不打扰 */
+    if (state.transcriptPinned !== false && el.transcript) {
+      try { el.transcript.scrollTop = el.transcript.scrollHeight; } catch (err) { /* 忽略 */ }
+    }
   }
 
 
@@ -809,10 +818,10 @@
     var best = faqs.length ? faqs[0].score : 0;
     var lastTs = lines.length ? lines[lines.length - 1].ts : Date.now();
     if (best < AI_HIT_THRESHOLD) {
-      state.ai.seq += 1;
-      askAi(text, state.ai.seq, lastTs);
+      scheduleAi(text, lastTs);
     } else {
       aiAbort();
+      state.ai.lastQ = '';
       el.aiBlock.hidden = true;
       if (el.aiBody) clearNode(el.aiBody);
     }
@@ -856,18 +865,97 @@
     try { sessionStorage.setItem(AI_CACHE_KEY, JSON.stringify(cache)); } catch (e) { /* 忽略 */ }
   }
 
+  /* ---------------- AI 记忆库：问过的中德回答存起来，重复问题直接命中 ---------------- */
+  function aiMemLoad() {
+    if (state.ai.memory) return state.ai.memory;
+    var list = [];
+    try {
+      var raw = localStorage.getItem(AI_MEMORY_KEY);
+      if (raw) list = JSON.parse(raw) || [];
+    } catch (e) { list = []; }
+    state.ai.memory = Array.isArray(list) ? list : [];
+    return state.ai.memory;
+  }
+
+  function aiMemSave() {
+    try {
+      localStorage.setItem(AI_MEMORY_KEY, JSON.stringify(state.ai.memory.slice(-AI_MEMORY_MAX)));
+    } catch (e) { /* 忽略 */ }
+  }
+
+  /* 相似度：整句相等 1.0；否则看关键词重合比例（只算长度 >=4 的词） */
+  function aiMemScore(q, a) {
+    if (!q || !a) return 0;
+    if (q === a) return 1;
+    var qa = q.split(/\s+/), aa = a.split(/\s+/);
+    var qs = {};
+    qa.forEach(function (w) { if (w.length >= 4) qs[w] = true; });
+    var keys = Object.keys(qs);
+    if (!keys.length) return 0;
+    var hit = 0;
+    keys.forEach(function (w) { if (a.indexOf(w) >= 0) hit += 1; });
+    var ratio = hit / keys.length;
+    return (ratio >= 0.7 && hit >= 2) ? ratio : 0;
+  }
+
+  function aiMemFind(text) {
+    var list = aiMemLoad();
+    var best = null, bestScore = 0;
+    for (var i = list.length - 1; i >= 0; i -= 1) {
+      var s = aiMemScore(text, list[i].q);
+      if (s > bestScore) { bestScore = s; best = list[i]; }
+    }
+    return best ? { entry: best, score: bestScore } : null;
+  }
+
+  function aiMemRemember(text, parts) {
+    if (!text || (!parts.zh && !parts.de)) return;
+    var list = aiMemLoad();
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i].q === text) {
+        list[i].zh = parts.zh; list[i].de = parts.de; list[i].ts = Date.now();
+        list[i].hits = (list[i].hits || 1) + 1;
+        aiMemSave();
+        return;
+      }
+    }
+    list.push({ q: text, zh: parts.zh, de: parts.de, ts: Date.now(), hits: 1 });
+    if (list.length > AI_MEMORY_MAX) list.splice(0, list.length - AI_MEMORY_MAX);
+    aiMemSave();
+  }
+
+  /* 防逐句重记：同一问题 700ms 内只问一次；同一句话已有答案就不重复请求 */
+  function scheduleAi(text, lineTs) {
+    window.clearTimeout(state.ai.timer);
+    if (!text || text === state.ai.lastQ) return;
+    state.ai.timer = window.setTimeout(function () {
+      if (!text) return;
+      state.ai.seq += 1;
+      askAi(text, state.ai.seq, lineTs);
+    }, AI_DEBOUNCE_MS);
+  }
+
   function aiCtx() {
-    /* 给 AI 的检索上下文：最相关的一篇官方文章标题 + 摘要，减少瞎编也省时间 */
+    /* 给 AI 的上下文：最近几轮对话（客户+我）+ 最相关的一篇官方文章摘要 */
     var call = viewedCall();
-    if (!call || !state.kb) return '';
-    var text = normalize(call.lines.slice(-3).map(function (l) { return l.text; }).join(' '));
-    if (!text) return '';
-    var words = extractKeywords(text);
-    var hits = pickArticles(text, state.kb.articles, 1, words);
-    return hits.map(function (hit) {
-      var a = hit.article;
-      return '- ' + (a.title || '') + '\n' + String(a.text || '').replace(/\s+/g, ' ').slice(0, 300);
+    if (!call) return '';
+    var conv = call.lines.slice(-8).map(function (l) {
+      return (l.speaker === 'agent' ? '我' : '客户') + ': ' + l.text;
     }).join('\n');
+    var text = normalize(call.lines.slice(-3).map(function (l) { return l.text; }).join(' '));
+    var article = '';
+    if (state.kb && text) {
+      var words = extractKeywords(text);
+      var hits = pickArticles(text, state.kb.articles, 1, words);
+      article = hits.map(function (hit) {
+        var a = hit.article;
+        return '- ' + (a.title || '') + '\n' + String(a.text || '').replace(/\s+/g, ' ').slice(0, 300);
+      }).join('\n');
+    }
+    var out = '';
+    if (conv) out += '最近对话：\n' + conv;
+    if (article) out += (out ? '\n\n' : '') + '可能相关的官方资料：\n' + article;
+    return out;
   }
 
   function aiRender(parts) {
@@ -950,6 +1038,7 @@
       return;
     }
     var lastTs = lines.length ? lines[lines.length - 1].ts : Date.now();
+    state.ai.lastQ = '';
     state.ai.seq += 1;
     askAi(text, state.ai.seq, lastTs);
     if (el.aiBlock) el.aiBlock.hidden = false;
@@ -960,6 +1049,17 @@
     if (!AI_ON || !cfg) {
       if (isLocalOrigin()) { localAskAi(text, seq, lineTs); return; }
       el.aiBlock.hidden = true;
+      return;
+    }
+    var mem = aiMemFind(text);
+    if (mem) {
+      aiRender({
+        zh: mem.entry.zh, de: mem.entry.de,
+        footLeft: '记忆库命中 · 这题问过 ' + (mem.entry.hits || 1) + ' 次',
+        footRight: mem.entry.ts ? ('上次 ' + fmtDate(mem.entry.ts)) : ''
+      });
+      if (el.aiBadge) el.aiBadge.textContent = '记忆库';
+      state.ai.lastQ = text;
       return;
     }
     var cache = aiCacheLoad();
@@ -1018,6 +1118,8 @@
       var parts = aiParse(acc);
       if (parts.zh || parts.de) {
         aiCacheSave(text, { zh: parts.zh, de: parts.de });
+        aiMemRemember(text, parts);
+        state.ai.lastQ = text;
         var total = ((Date.now() - started) / 1000).toFixed(1);
         aiRender({
           zh: parts.zh, de: parts.de, streaming: false,
@@ -1036,7 +1138,7 @@
         {
           role: 'system',
           content: '你是 SolaX（艾罗能源）德国售后技术支持助手，熟悉光伏逆变器、储能电池、并网/离网、电表 CT、采集器、Export Control、EPS 备电。' +
-            '客户用德语描述问题。请严格按以下格式输出，不要任何多余内容：\n' +
+            '客户用德语描述问题；若给出「最近对话」，请结合上下文理解客户当前这句话（含指代、追问）。请严格按以下格式输出，不要任何多余内容：\n' +
             '[ZH] 中文处理方案：2-3 句、不超过 100 字，给可执行排查步骤，必要时说明要客户提供机型/SN/故障码。\n' +
             '[DE] 德语客户回复：2-3 句、不超过 55 词，Sie-Form，礼貌简洁，可直接念给客户。'
         },
@@ -1960,6 +2062,12 @@
     if (el.btnCapture) el.btnCapture.addEventListener('click', startCapture);
     if (el.btnLocalCap) el.btnLocalCap.addEventListener('click', toggleLocalListen);
     if (el.btnAskAi) el.btnAskAi.addEventListener('click', askAiManual);
+    if (el.transcript) {
+      el.transcript.addEventListener('scroll', function () {
+        var gap = el.transcript.scrollHeight - el.transcript.scrollTop - el.transcript.clientHeight;
+        state.transcriptPinned = gap < 40;
+      });
+    }
 
     Array.prototype.slice.call(document.querySelectorAll('input[name="speaker"]'))
       .forEach(function (radio) {
