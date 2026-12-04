@@ -936,6 +936,25 @@
     return { zh: stripAiLabel(zh), de: stripAiLabel(de) };
   }
 
+  /* 手动问 AI：不依赖知识库是否命中，取最近一句客户原话强制生成中德双语 */
+  function askAiManual() {
+    var call = viewedCall();
+    var lines = call ? call.lines.slice(-6) : [];
+    var text = "";
+    for (var i = lines.length - 1; i >= 0; i--) {
+      if (lines[i].speaker !== "agent" && lines[i].text) { text = normalize(lines[i].text); break; }
+    }
+    if (!text && el.manualInput && el.manualInput.value) text = normalize(el.manualInput.value);
+    if (!text) {
+      toast("先输入或转写一句客户的话，再点「问 AI」");
+      return;
+    }
+    var lastTs = lines.length ? lines[lines.length - 1].ts : Date.now();
+    state.ai.seq += 1;
+    askAi(text, state.ai.seq, lastTs);
+    if (el.aiBlock) el.aiBlock.hidden = false;
+  }
+
   function askAi(text, seq, lineTs) {
     var cfg = loadAiConfig();
     if (!AI_ON || !cfg) {
@@ -1920,6 +1939,7 @@
     el.btnCapture = $('btn-capture');
     el.btnLocalCap = $('btn-localcap');
     el.captureHint = $('capture-hint');
+    el.btnAskAi = $('btn-askai');
   }
 
   function bindEvents() {
@@ -1939,6 +1959,7 @@
     if (el.btnAuto) el.btnAuto.addEventListener('click', toggleAutoListen);
     if (el.btnCapture) el.btnCapture.addEventListener('click', startCapture);
     if (el.btnLocalCap) el.btnLocalCap.addEventListener('click', toggleLocalListen);
+    if (el.btnAskAi) el.btnAskAi.addEventListener('click', askAiManual);
 
     Array.prototype.slice.call(document.querySelectorAll('input[name="speaker"]'))
       .forEach(function (radio) {
