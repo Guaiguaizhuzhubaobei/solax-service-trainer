@@ -1,6 +1,6 @@
 {
-  "built": "2026-12-05T10:44:51.953Z",
-  "version": "4.3.1",
+  "built": "2026-12-05T14:16:57.033Z",
+  "version": "4.4.0",
   "files": [
     {
       "path": "app.js",
@@ -28,7 +28,7 @@
     },
     {
       "path": "secure/payload.js",
-      "size": 283492
+      "size": 291492
     },
     {
       "path": "styles.css",
