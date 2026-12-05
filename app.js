@@ -19,7 +19,7 @@
     trainerTab: 'flashcards',
     scenarioOpen: null,
     dash: { term: null, scenario: null },
-    kb: { tab: 'faq', q: '', lang: 'all', revealed: {} }
+    kb: { tab: 'faq', q: '', lang: 'all', revealed: {}, faqLimit: 40, artLimit: 60 }
   };
   var flash = { cat: 'all', only: false, pos: 0, flipped: false, deck: null, idx: 0, again: [], done: 0, known: 0, finished: false };
   var quiz = { active: false, finished: false, pos: 0, picked: null, answers: [], order: [] };
@@ -867,6 +867,45 @@
     return String(text || '').toLowerCase().indexOf(q) !== -1;
   }
 
+  var KB_CHIPS = ['T30', 'T58', 'Netzfehler', 'RMA', 'Firmware', 'EVC'];
+
+  function kbMark(value) {
+    var str = String(value == null ? '' : value);
+    var q = String((state.kb && state.kb.q) || '').trim();
+    if (!q) return document.createTextNode(str);
+    var lower = str.toLowerCase();
+    var needle = q.toLowerCase();
+    var idx = lower.indexOf(needle);
+    if (idx < 0) return document.createTextNode(str);
+    var frag = document.createDocumentFragment();
+    var pos = 0;
+    while (idx >= 0) {
+      if (idx > pos) frag.appendChild(document.createTextNode(str.slice(pos, idx)));
+      var mark = el('mark', 'kb-hl');
+      mark.textContent = str.slice(idx, idx + needle.length);
+      frag.appendChild(mark);
+      pos = idx + needle.length;
+      idx = lower.indexOf(needle, pos);
+    }
+    if (pos < str.length) frag.appendChild(document.createTextNode(str.slice(pos)));
+    return frag;
+  }
+
+  function renderKbChips(host) {
+    if (String((state.kb && state.kb.q) || '').trim()) return;
+    var wrap = el('div', 'kb-chips');
+    wrap.appendChild(txt('span', 'muted kb-chips__hint', '常搜：'));
+    KB_CHIPS.forEach(function (word) {
+      var chip = el('button', 'kb-chip');
+      chip.type = 'button';
+      chip.setAttribute('data-action', 'kb-chip');
+      chip.setAttribute('data-q', word);
+      chip.textContent = word;
+      wrap.appendChild(chip);
+    });
+    host.appendChild(wrap);
+  }
+
   function renderWissen() {
     var body = $('#kb-body'); if (!body) return;
     var count = $('#kb-count');
@@ -885,6 +924,7 @@
     exp.setAttribute('data-action', 'kb-export');
     append(tools, imp, exp, txt('span', 'muted kb-tools__hint', '支持 JSON：{"faq":[...], "articles":[...], "glossary":[...]} 或对象数组；导出后同步到二号电脑也能再导入'));
     body.appendChild(tools);
+    if (kb.tab === 'faq') renderKbChips(body);
 
     $all('[data-kbtab]').forEach(function (b) {
       var on = b.getAttribute('data-kbtab') === kb.tab;
@@ -912,9 +952,10 @@
       if (artTab) artTab.textContent = 'Artikel · ' + (KB.articles || []).length;
       if (count) count.textContent = 'FAQ ' + faqs.length + ' / ' + (KB.faq || []).length + ' 条';
       if (!faqs.length) { body.appendChild(txt('p', 'kb-empty', '没有匹配的 FAQ，换个关键词试试。')); return; }
-      faqs.forEach(function (f) {
+      var faqSlice = faqs.slice(0, kb.faqLimit || 40);
+      faqSlice.forEach(function (f) {
         var card = el('article', 'kb-card');
-        var head = el('h3', 'kb-card__q'); head.textContent = f.q_zh; head.setAttribute('lang', 'zh-CN');
+        var head = el('h3', 'kb-card__q'); head.appendChild(kbMark(f.q_zh)); head.setAttribute('lang', 'zh-CN');
         card.appendChild(head);
         var tags = el('div', 'kb-card__tags');
         if (String(f.source || '').indexOf('feishu') === 0) {
@@ -923,7 +964,7 @@
         }
         var list = (f.tags && (f.tags.de || []).concat(f.tags.zh || [])) || [];
         list.slice(0, 5).forEach(function (t) {
-          var tag = el('span', 'kb-tag'); tag.textContent = t; tags.appendChild(tag);
+          var tag = el('span', 'kb-tag'); tag.appendChild(kbMark(t)); tags.appendChild(tag);
         });
         card.appendChild(tags);
         var actions = el('div', 'kb-card__actions');
@@ -936,12 +977,19 @@
         append(actions, toggle, done);
         card.appendChild(actions);
         var ans = el('div', 'kb-answer' + (kb.revealed[f.id] ? ' is-open' : ''));
-        var deTxt = el('p', 'kb-answer__de'); deTxt.setAttribute('lang', 'de'); deTxt.textContent = f.a_de || '';
-        var zhTxt = el('p', 'kb-answer__zh'); zhTxt.textContent = f.a_zh || '';
+        var deTxt = el('p', 'kb-answer__de'); deTxt.setAttribute('lang', 'de'); deTxt.appendChild(kbMark(f.a_de || ''));
+        var zhTxt = el('p', 'kb-answer__zh'); zhTxt.appendChild(kbMark(f.a_zh || ''));
         append(ans, deTxt, zhTxt);
         card.appendChild(ans);
         body.appendChild(card);
       });
+      if (faqs.length > faqSlice.length) {
+        var faqMore = el('button', 'btn btn--ghost kb-more');
+        faqMore.type = 'button';
+        faqMore.setAttribute('data-action', 'kb-faq-more');
+        faqMore.textContent = '显示更多（还有 ' + (faqs.length - faqSlice.length) + ' 条）';
+        body.appendChild(faqMore);
+      }
       return;
     }
 
@@ -955,8 +1003,8 @@
       var wrap = el('div', 'kb-glossary');
       terms.forEach(function (g) {
         var card = el('article', 'kb-gcard');
-        var de = el('h3', 'kb-gcard__de'); de.textContent = g.de; de.setAttribute('lang', 'de');
-        var zh = el('p', 'kb-gcard__zh'); zh.textContent = g.zh;
+        var de = el('h3', 'kb-gcard__de'); de.appendChild(kbMark(g.de)); de.setAttribute('lang', 'de');
+        var zh = el('p', 'kb-gcard__zh'); zh.appendChild(kbMark(g.zh));
         var ex = el('p', 'kb-gcard__ex'); ex.textContent = g.example ? ('Beispiel: ' + g.example) : ''; ex.setAttribute('lang', 'de');
         var note = el('p', 'kb-gcard__note'); note.textContent = g.note || '';
         append(card, de, zh, ex, note);
@@ -973,25 +1021,27 @@
     });
     if (count) count.textContent = 'Artikel ' + arts.length + ' 篇' + (arts.length > 60 ? '（显示前 60 篇，用搜索缩小范围）' : '');
     if (!arts.length) { body.appendChild(txt('p', 'kb-empty', '没有匹配的文章，试试 Netzfehler / battery / RMA。')); return; }
-    arts.slice(0, 60).forEach(function (a) {
+    var artSlice = arts.slice(0, kb.artLimit || 60);
+    artSlice.forEach(function (a) {
       var item = el('article', 'kb-item');
       var title = el('a', 'kb-item__title');
       title.href = a.url || '#';
       title.target = '_blank';
       title.rel = 'noopener noreferrer';
-      title.textContent = a.title || a.id;
+      title.appendChild(kbMark(a.title || a.id));
       title.setAttribute('lang', a.lang === 'de' ? 'de' : 'en');
       var meta = el('div', 'kb-item__meta');
       var badge = el('span', 'kb-badge');
-      badge.className = 'kb-badge kb-badge--' + (a.lang === 'de' ? 'de' : 'en');
+      badge.className = 'kb-badge kb-badge--' + (a.lang === 'de' ? 'de' : (a.lang === 'zh' ? 'zh' : 'en'));
       badge.textContent = (a.lang || '').toUpperCase();
       append(meta, badge,
         txt('span', 'kb-tag', a.kind || ''),
         txt('span', 'kb-tag', a.category || ''),
         txt('span', 'kb-tag', a.fetched || ''));
       var fullText = String(a.text || '');
-      append(item, title, meta,
-        txt('p', 'kb-item__snippet', fullText.slice(0, 240) + (fullText.length > 240 ? '…' : '')));
+      var snippet = el('p', 'kb-item__snippet');
+      snippet.appendChild(kbMark(fullText.slice(0, 240) + (fullText.length > 240 ? '…' : '')));
+      append(item, title, meta, snippet);
       if (fullText.length > 240) {
         var isOpen = !!kb.revealed[a.id];
         var more = el('button', 'kb-toggle kb-item__more');
@@ -1006,6 +1056,13 @@
       }
       body.appendChild(item);
     });
+    if (arts.length > artSlice.length) {
+      var artMore = el('button', 'btn btn--ghost kb-more');
+      artMore.type = 'button';
+      artMore.setAttribute('data-action', 'kb-art-more');
+      artMore.textContent = '显示更多（还有 ' + (arts.length - artSlice.length) + ' 篇）';
+      body.appendChild(artMore);
+    }
   }
 
   /* =========================================================================
@@ -1048,7 +1105,7 @@
     if (tabBtn) { state.trainerTab = tabBtn.getAttribute('data-tab'); renderTrainer(); return; }
 
     var kbTab = target.closest('[data-kbtab]');
-    if (kbTab) { state.kb.tab = kbTab.getAttribute('data-kbtab'); renderWissen(); return; }
+    if (kbTab) { state.kb.tab = kbTab.getAttribute('data-kbtab'); state.kb.faqLimit = 40; state.kb.artLimit = 60; renderWissen(); return; }
 
     var kbLang = target.closest('[data-kblang]');
     if (kbLang) { state.kb.lang = kbLang.getAttribute('data-kblang'); renderWissen(); return; }
@@ -1157,6 +1214,25 @@
       return;
     }
     if (action === 'kb-done') { toggleKbDone(id); renderChip(); renderWissen(); return; }
+    if (action === 'kb-chip') {
+      state.kb.q = actioner.getAttribute('data-q') || '';
+      state.kb.faqLimit = 40;
+      state.kb.artLimit = 60;
+      var chipInput = $('#kb-search');
+      if (chipInput) chipInput.value = state.kb.q;
+      renderWissen();
+      return;
+    }
+    if (action === 'kb-faq-more') {
+      state.kb.faqLimit = (state.kb.faqLimit || 40) + 40;
+      renderWissen();
+      return;
+    }
+    if (action === 'kb-art-more') {
+      state.kb.artLimit = (state.kb.artLimit || 60) + 60;
+      renderWissen();
+      return;
+    }
     if (action === 'kb-article') {
       if (state.kb.revealed[id]) delete state.kb.revealed[id]; else state.kb.revealed[id] = true;
       renderWissen();
@@ -1186,7 +1262,7 @@
 
   function handleInput(e) {
     var t = e.target;
-    if (t && t.id === 'kb-search') { state.kb.q = t.value; renderWissen(); }
+    if (t && t.id === 'kb-search') { state.kb.q = t.value; state.kb.faqLimit = 40; state.kb.artLimit = 60; renderWissen(); }
   }
 
   function handleChange(e) {

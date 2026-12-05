@@ -1798,3 +1798,15 @@ html.gate-locked body > *:not(#gate) { visibility: hidden; }
   color:#9fd4ff;
   font-weight:600;
 }
+
+/* --- v4.5：搜索高亮 / 常搜 chips / 加载更多 --- */
+.kb-hl{ background:#ffe08a; color:#1b1b1b; border-radius:3px; padding:0 2px; }
+.kb-chips{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0 4px; }
+.kb-chips__hint{ font-size:12px; }
+.kb-chip{
+  border:1px solid var(--line); background:transparent; color:var(--muted);
+  border-radius:999px; padding:4px 10px; font:inherit; font-size:12px; cursor:pointer;
+}
+.kb-chip:hover{ color:var(--text); border-color:var(--accent); }
+.kb-more{ display:block; margin:16px auto 4px; }
+.kb-badge--zh{ background:rgba(255,196,0,.16); color:#ffd36b; }
