@@ -917,8 +917,9 @@
         var head = el('h3', 'kb-card__q'); head.textContent = f.q_zh; head.setAttribute('lang', 'zh-CN');
         card.appendChild(head);
         var tags = el('div', 'kb-card__tags');
-        if (f.source === 'feishu') {
-          var srcTag = el('span', 'kb-tag kb-tag--src'); srcTag.textContent = '内部 FAQ'; tags.appendChild(srcTag);
+        if (String(f.source || '').indexOf('feishu') === 0) {
+          var srcLabel = f.source === 'feishu-doc' ? '内部知识点' : '内部 FAQ';
+          var srcTag = el('span', 'kb-tag kb-tag--src'); srcTag.textContent = srcLabel; tags.appendChild(srcTag);
         }
         var list = (f.tags && (f.tags.de || []).concat(f.tags.zh || [])) || [];
         list.slice(0, 5).forEach(function (t) {
