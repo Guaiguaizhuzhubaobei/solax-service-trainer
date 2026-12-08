@@ -1810,3 +1810,30 @@ html.gate-locked body > *:not(#gate) { visibility: hidden; }
 .kb-chip:hover{ color:var(--text); border-color:var(--accent); }
 .kb-more{ display:block; margin:16px auto 4px; }
 .kb-badge--zh{ background:rgba(255,196,0,.16); color:#ffd36b; }
+
+/* --- v4.8 体验增强：引导卡 / 搜索清空 / 术语 chips 横滚 --- */
+.guide-card{
+  margin:0 0 20px; padding:18px 20px; border:1px solid rgba(55,214,122,.35);
+  border-radius:14px; background:linear-gradient(180deg, rgba(55,214,122,.10), rgba(55,214,122,.03));
+}
+.guide-card__head{ display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; margin-bottom:10px; }
+.guide-card__head strong{ font-size:16px; }
+.guide-card__list{ margin:0 0 12px; padding-left:20px; line-height:1.75; }
+.guide-card__actions{ display:flex; gap:10px; flex-wrap:wrap; }
+.kb-searchwrap{ position:relative; display:block; flex:1 1 260px; min-width:0; }
+.kb-searchwrap #kb-search{ width:100%; padding-right:38px; }
+.kb-search__clear{
+  position:absolute; right:8px; top:50%; transform:translateY(-50%);
+  width:24px; height:24px; border-radius:50%; border:1px solid var(--line);
+  background:var(--bg-2); color:var(--muted); font-size:15px; line-height:1;
+  cursor:pointer;
+}
+.kb-search__clear:hover{ color:var(--text); border-color:var(--accent); }
+.kb-search__clear[hidden]{ display:none; }
+@media (max-width:860px){
+  .kb-chips{ flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+  .kb-chips::-webkit-scrollbar{ display:none; }
+  .kb-chips > *{ white-space:nowrap; flex:0 0 auto; }
+}
+
+.btn--sm{ padding:7px 12px; font-size:13px; }

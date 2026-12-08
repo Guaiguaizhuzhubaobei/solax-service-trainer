@@ -107,6 +107,7 @@
   function renderDashboard() {
     var host = $('#dashboard-content'); if (!host) return;
     clear(host);
+    ensureGuide(host);
 
     var totalTerms = (DATA.glossary || []).length;
     var totalScenarios = (DATA.scenarios || []).length;
@@ -907,6 +908,8 @@
   }
 
   function renderWissen() {
+    ensureSearchClear();
+    setTimeout(syncSearchClear, 0);
     var body = $('#kb-body'); if (!body) return;
     var count = $('#kb-count');
     var langBox = $('#kb-lang');
@@ -1098,6 +1101,9 @@
     var target = e.target;
     if (!target || !target.closest) return;
 
+    var guideAct = target.closest('[data-action]');
+    if (guideAct && guideAct.getAttribute('data-action') === 'guide-close') { dismissGuide(); return; }
+
     var navLink = target.closest('[data-view]');
     if (navLink && navLink.tagName === 'A') { e.preventDefault(); setView(navLink.getAttribute('data-view')); return; }
 
@@ -1257,6 +1263,107 @@
       var c2 = flashCurrent();
       if (c2) { flash.again.push(c2); unmarkMastered(c2.de); }
       flashAdvance(); renderTrainer();
+    }
+  });
+
+  /* ---------------- v4.8 体验增强 ---------------- */
+  var VIEW_KEYS = ['dashboard', 'products', 'skills', 'trainer', 'quiz', 'wissen'];
+
+  function guideSeen() {
+    try { return localStorage.getItem('solaxSeenGuide') === '1'; } catch (e) { return true; }
+  }
+
+  function dismissGuide() {
+    try { localStorage.setItem('solaxSeenGuide', '1'); } catch (e) {}
+    var g = document.getElementById('first-guide');
+    if (g && g.parentNode) g.parentNode.removeChild(g);
+    showToast('引导已关闭，可用键盘 1–6 切页 · Esc 清理');
+  }
+
+  function ensureGuide(host) {
+    if (!host || guideSeen()) return;
+    var card = el('section', 'guide-card');
+    card.id = 'first-guide';
+    var head = el('div', 'guide-card__head');
+    append(head, txt('strong', '', '第一次来？四步上手'), txt('span', 'muted', 'Übersicht · 4 Schritte'));
+    var list = el('ol', 'guide-card__list');
+    ['先看 Produkte：认识 X1/X3 与电池型号（编号和参数都有中德对照）',
+     '去 Deutsch-Training 练闪卡：一天 10 张，K = 已掌握，A = 再来',
+     '做 Prüfung：24 题小测，错了看解析',
+     '最后刷 Wissen：用客户原话搜 FAQ，直接背德语回答'
+    ].forEach(function (t) { list.appendChild(txt('li', '', t)); });
+    var acts = el('div', 'guide-card__actions');
+    var go = el('button', 'btn btn--sm');
+    go.type = 'button';
+    go.textContent = '开始：看产品';
+    go.setAttribute('data-view', 'products');
+    go.setAttribute('data-action', 'guide-go');
+    var close = el('button', 'btn btn--sm btn--ghost');
+    close.type = 'button';
+    close.textContent = '知道了';
+    close.setAttribute('data-action', 'guide-close');
+    append(acts, go, close);
+    append(card, head, list, acts);
+    host.insertBefore(card, host.firstChild);
+  }
+
+  function ensureSearchClear() {
+    var input = document.getElementById('kb-search');
+    if (!input || document.getElementById('kb-search-clear')) return;
+    var wrap = document.createElement('span');
+    wrap.className = 'kb-searchwrap';
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'kb-search-clear';
+    btn.className = 'kb-search__clear';
+    btn.setAttribute('aria-label', '清空搜索');
+    btn.textContent = '×';
+    btn.addEventListener('click', function () {
+      input.value = '';
+      state.kb.q = '';
+      renderWissen();
+      input.focus();
+    });
+    wrap.appendChild(btn);
+  }
+
+  function syncSearchClear() {
+    var btn = document.getElementById('kb-search-clear');
+    var input = document.getElementById('kb-search');
+    if (!btn) return;
+    btn.hidden = !(input && input.value);
+  }
+
+  function shortcutTarget(e) {
+    var t = e.target;
+    return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape') {
+      var input = document.getElementById('kb-search');
+      if (input && document.activeElement === input && input.value) {
+        input.value = ''; state.kb.q = ''; renderWissen();
+      } else if (input && input.value) {
+        input.value = ''; state.kb.q = ''; renderWissen();
+      }
+      if (typeof aiAbort === 'function') {}
+      return;
+    }
+    if (shortcutTarget(e)) return;
+    if (e.key === '/') {
+      e.preventDefault();
+      if (state.view !== 'wissen') setView('wissen');
+      var input2 = document.getElementById('kb-search');
+      if (input2) { input2.focus(); input2.select && input2.select(); }
+      return;
+    }
+    if (/^[1-6]$/.test(e.key)) {
+      var name = VIEW_KEYS[Number(e.key) - 1];
+      if (name) { e.preventDefault(); setView(name); }
     }
   });
 

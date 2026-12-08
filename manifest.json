@@ -1,6 +1,6 @@
 {
-  "built": "2026-12-08T19:01:46.858Z",
-  "version": "4.7.0",
+  "built": "2026-12-08T19:08:59.331Z",
+  "version": "4.8.0",
   "files": [
     {
       "path": "admin.html",
@@ -12,7 +12,7 @@
     },
     {
       "path": "app.js",
-      "size": 58482
+      "size": 62586
     },
     {
       "path": "assistant/assistant.css",
@@ -44,7 +44,7 @@
     },
     {
       "path": "styles.css",
-      "size": 35872
+      "size": 37222
     }
   ]
 }
