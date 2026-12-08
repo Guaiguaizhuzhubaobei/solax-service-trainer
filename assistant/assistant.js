@@ -137,7 +137,7 @@
     mediaStream: null,
     bound: false,
     suggestTimer: null,
-    ai: { cfg: null, cache: null, ctrl: null, seq: 0, memory: null, timer: 0, lastQ: '' },
+    ai: { cfg: null, cache: null, ctrl: null, seq: 0, memory: null, timer: 0, lastQ: '', hist: null },
     transcriptPinned: true,
     translateOn: true,
     trCache: null,
@@ -507,8 +507,17 @@
     return !!(state.liveId && state.viewId === state.liveId);
   }
 
+  function fetchHistory() {
+    if (state.ai.hist) return Promise.resolve(state.ai.hist);
+    return fetch(LOCAL_ORIGIN + '/api/history?limit=3', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : { items: [] }; })
+      .then(function (d) { state.ai.hist = (d && d.items) || []; return state.ai.hist; })
+      .catch(function () { state.ai.hist = []; return []; });
+  }
+
   function ensureLiveCall() {
     var existing = state.liveId ? findCall(state.liveId) : null;
+    if (!existing && state.ai) { state.ai.lastQ = ''; state.ai.hist = null; fetchHistory(); }
     if (existing) {
       state.viewId = existing.id;
       return existing;
@@ -1027,6 +1036,12 @@
     }
     var out = '';
     if (conv) out += '最近对话：\n' + conv;
+    if (state.ai.hist && state.ai.hist.length) {
+      var hs = state.ai.hist.map(function (it) {
+        return '- ' + (it.ts || '') + '：' + String(it.summary || '').replace(/\s+/g, ' ').slice(0, 200);
+      }).join('\n');
+      if (hs) out += (out ? '\n\n' : '') + '历史通话参考（同一客户/同类问题的往期记录）：\n' + hs;
+    }
     if (article) out += (out ? '\n\n' : '') + '可能相关的官方资料：\n' + article;
     return out;
   }
@@ -1378,6 +1393,21 @@
     }).catch(function () { /* 兜底也失败就保持原文 */ });
   }
 
+  function dynamicGlossary(text) {
+    var kb = state.kb || window.SOLAX_KB;
+    if (!kb || !kb.glossary) return [];
+    var arr = Array.isArray(kb.glossary) ? kb.glossary : (kb.glossary.de || []);
+    var low = String(text || '').toLowerCase();
+    var out = [];
+    arr.forEach(function (it) {
+      if (!it || typeof it !== 'object') return;
+      var de = it.de || it.term || '';
+      var zh = it.zh || it.meaning || '';
+      if (de && zh && low.indexOf(String(de).toLowerCase()) >= 0) out.push(de + '=' + zh);
+    });
+    return out.slice(0, 12);
+  }
+
   function translateLine(line) {
     if (!line || !line.text) return;
     var text = String(line.text).trim();
@@ -1398,6 +1428,8 @@
     var timer = setTimeout(function () { if (controller) try { controller.abort(); } catch (e) {} }, 12000);
     var previewTimer = null;
     var gloss = TR_GLOSSARY.map(function (p) { return p[0] + '=' + p[1]; }).join('；');
+    var dyn = dynamicGlossary(text);
+    if (dyn.length) gloss += '；' + dyn.join('；');
     var zh = '';
     var finished = false;
 
