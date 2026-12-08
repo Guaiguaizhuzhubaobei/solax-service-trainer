@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>知识库在线发布 · SolaX Service Trainer</title>
+<link rel="stylesheet" href="styles.css" />
+<style>
+  body { padding: 32px 18px; }
+  .adm-wrap { max-width: 760px; margin: 0 auto; }
+  .adm-card { background: var(--panel, #141b26); border: 1px solid var(--line, #26313f); border-radius: 14px; padding: 22px; margin: 0 0 18px; }
+  .adm-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+  .adm-row input[type="password"] { flex: 1 1 240px; }
+  .adm-msg { min-height: 20px; margin: 8px 0; font-size: 13px; color: var(--muted, #9aa7b4); }
+  .adm-msg.is-error { color: #ff6b6b; }
+  .adm-msg.is-ok { color: #43d17c; }
+  .adm-kv { font-size: 13px; color: var(--muted, #9aa7b4); margin: 6px 0; }
+  .adm-preview { font-size: 13px; margin: 8px 0; }
+  .adm-note { font-size: 12px; color: var(--muted, #9aa7b4); line-height: 1.6; }
+</style>
+</head>
+<body>
+  <div class="adm-wrap">
+    <h1 style="margin:0 0 6px">知识库在线发布</h1>
+    <p class="adm-note">把这个页面当作“管理后台”：输入访问密码 → 选择新的知识库 JSON → 点发布。发布后网站下一次解锁会自动加载最新知识库，不需要重新构建或上传文件。</p>
+
+    <div class="adm-card">
+      <div class="adm-row">
+        <input id="adm-pw" type="password" placeholder="访问密码" autocomplete="current-password" />
+        <button id="adm-go" class="btn btn--primary" type="button">解锁</button>
+      </div>
+      <div id="adm-login-note" class="adm-note">提示：JSON 可以是通话助手导出的 kb.json，也可以是完整 kb-data（含 articles / glossary）。</div>
+    </div>
+
+    <div id="adm-panel" class="adm-card" hidden>
+      <div class="adm-kv">当前线上知识库：<b id="adm-base">—</b></div>
+      <div class="adm-kv" id="adm-admin">—</div>
+      <div class="adm-row">
+        <input id="adm-file" type="file" accept=".json,application/json" />
+      </div>
+      <label class="adm-row" style="font-size:13px;color:var(--muted,#9aa7b4)">
+        <input id="adm-replace-articles" type="checkbox" /> 同时用文件里的文章替换现有文章（默认只合并新增）
+      </label>
+      <div id="adm-preview" class="adm-preview"></div>
+      <button id="adm-publish" class="btn btn--primary" type="button">发布到网站</button>
+      <p class="adm-note">合并规则：FAQ 按 id 覆盖/新增；术语按语言合并；文章默认按 id 合并（勾选后整体替换）。加密在本机浏览器完成，GitHub token 只存在于加密载荷里。</p>
+    </div>
+
+    <div id="adm-msg" class="adm-msg"></div>
+    <p class="adm-note">← <a href="index.html">返回训练网站</a></p>
+  </div>
+
+  <script src="secure/payload.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

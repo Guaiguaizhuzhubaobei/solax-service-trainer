@@ -26,11 +26,18 @@
   }
 
   function installFiles(files) {
-    var order = ['data', 'kb', 'ai'];
+    var order = ['data', 'kb', 'ai', 'admin'];
     order.forEach(function (name) {
       var f = null;
       for (var i = 0; i < files.length; i++) if (files[i].name === name) f = files[i];
       if (!f) return;
+      if (name === 'admin') {
+        try {
+          window.SOLAX_ADMIN = JSON.parse(f.text);
+          sessionStorage.setItem('solax.admin', f.text);
+        } catch (e) { /* 配置坏了就当没有 */ }
+        return;
+      }
       if (name === 'ai') {
         try {
           window.SOLAX_AI = JSON.parse(f.text);
@@ -42,6 +49,30 @@
     });
     if (window.SOLAX_DATA) sessionStorage.setItem(KEY_DATA, JSON.stringify(window.SOLAX_DATA));
     if (window.SOLAX_KB) sessionStorage.setItem(KEY_KB, JSON.stringify(window.SOLAX_KB));
+  }
+
+  /* 运行时拉取「已发布」的知识库：不需要重新构建网站，管理页发布后下一次解锁即生效。 */
+  async function remoteKb(password) {
+    try {
+      var res = await fetch('secure/kb.enc.json?ts=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return false;
+      var q = await res.json();
+      if (!q || !q.blob) return false;
+      var key = await deriveKey(password, q.salt, q.iter || 210000, ['decrypt']);
+      var raw = b64ToBytes(q.blob);
+      var iv = raw.slice(0, 12);
+      var tag = raw.slice(raw.length - 16);
+      var body = raw.slice(12, raw.length - 16);
+      var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv, tagLength: 128 }, key, concat(body, tag));
+      var text = await gunzip(new Uint8Array(plain));
+      var obj = JSON.parse(text);
+      if (!obj || !obj.faq) return false;
+      window.SOLAX_KB = obj;
+      sessionStorage.setItem(KEY_KB, text);
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   function mountApp() {
@@ -171,6 +202,7 @@
         sessionStorage.setItem(KEY_PAYLOAD, JSON.stringify(files));
         sessionStorage.setItem(KEY_UNLOCKED, '1');
         installFiles(files);
+        await remoteKb(pw);
         mountApp();
       } catch (e) {
         showError('密码不正确，请重试。');
