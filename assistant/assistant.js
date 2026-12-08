@@ -39,6 +39,79 @@
   ];
   var LOCAL_ORIGIN = 'http://127.0.0.1:8787';
 
+  /* ---- v4.7 德语转写后处理（把 ASR 常见错误规范成可读/可匹配的形式） ---- */
+  var DF_ERROR_CODES = [
+    [/fehler\s+([a-z]?)\s*(?:code\s*)?([0-9]{1,2})\b/g, function (m, p, n) { return 'Fehler ' + (p ? p.toUpperCase() : 'F') + (p ? n : n); }],
+    [/\bf\s+(?:siebzehn|17)\b/g, 'F17'],
+    [/\bf\s+(?:dreizehn|13)\b/g, 'F13'],
+    [/\bf\s+(?:vierzehn|14)\b/g, 'F14'],
+    [/\bf\s+(?:acht|08|8)\b/g, 'F08'],
+    [/\bf\s+(?:neunundzwanzig|29)\b/g, 'F29'],
+    [/\bf\s+(?:sechsundfünfzig|sechsundfuenfzig|56)\b/g, 'F56'],
+    [/\bf\s+(?:zweiundvierzig|42)\b/g, 'F42'],
+    [/\bie\s+(?:drei|03|3)\b/g, 'IE03'],
+    [/\b(t\d{2})\b/gi, function (m, x) { return x.toUpperCase(); }]
+  ];
+  var DF_ABBR = [
+    [/\ba\s?c\s+schalter\b/gi, 'AC-Schalter'],
+    [/\bden\s+a\s?c\s?schalter\b/gi, 'den AC-Schalter'],
+    [/\bs\s?o\s?c\b/gi, 'SOC'], [/\bb\s?m\s?s\b/gi, 'BMS'], [/\be\s?p\s?s\b/gi, 'EPS'],
+    [/\bm\s?p\s?p\s?t\b/gi, 'MPPT'], [/\bp\s?v\b/gi, 'PV'], [/\bw\s?l\s?a\s?n\b/gi, 'WLAN'],
+    [/\br\s?s\s?4\s?8\s?5\b/gi, 'RS485'], [/\bu\s?p\s?s\b/gi, 'UPS'], [/\ba\s?f\s?c\s?i\b/gi, 'AFCI'],
+    [/\bs\s?n\b/g, 'SN']
+  ];
+  var DF_COMPOUND = [
+    [/\bwechsel\s+richter\b/gi, 'Wechselrichter'],
+    [/\bbatterie\s+ladung\b/gi, 'Batterieladung'],
+    [/\bbatterie\s+speicher\b/gi, 'Batteriespeicher'],
+    [/\bfehler\s+code\b/gi, 'Fehlercode'],
+    [/\bnetz\s+anschluss\b/gi, 'Netzanschluss'],
+    [/\beinspeise\s+leistung\b/gi, 'Einspeiseleistung'],
+    [/\bgenehmigung\s+anfrage\b/gi, 'Genehmigungsanfrage']
+  ];
+  function dfLev(a, b) {
+    if (a === b) return 0;
+    var n = a.length, m = b.length;
+    if (!n) return m;
+    if (!m) return n;
+    var prev = [], cur = [], i, j;
+    for (j = 0; j <= m; j++) prev[j] = j;
+    for (i = 1; i <= n; i++) {
+      cur[0] = i;
+      for (j = 1; j <= m; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+      }
+      var t = prev; prev = cur; cur = t;
+    }
+    return prev[m];
+  }
+  var DF_TERMS = null;
+  function dfTerms() {
+    if (DF_TERMS) return DF_TERMS;
+    DF_TERMS = TR_GLOSSARY.map(function (p) { return p[0]; });
+    return DF_TERMS;
+  }
+  function domainFix(value) {
+    var text = String(value === undefined || value === null ? '' : value).replace(/\s+/g, ' ').trim();
+    if (!text) return text;
+    DF_ERROR_CODES.forEach(function (r) { text = text.replace(r[0], r[1]); });
+    DF_ABBR.forEach(function (r) { text = text.replace(r[0], r[1]); });
+    DF_COMPOUND.forEach(function (r) { text = text.replace(r[0], r[1]); });
+    var terms = dfTerms();
+    text = text.split(' ').map(function (tok) {
+      if (tok.length < 5 || !/^[A-Za-zÄÖÜäöüß]+$/.test(tok)) return tok;
+      var best = null, bestD = 99;
+      for (var i = 0; i < terms.length; i++) {
+        var d = dfLev(tok.toLowerCase(), terms[i].toLowerCase());
+        if (d < bestD) { bestD = d; best = terms[i]; }
+      }
+      var limit = tok.length >= 9 ? 2 : 1;
+      if (best && bestD <= limit && Math.abs(best.length - tok.length) <= 3) return best;
+      return tok;
+    }).join(' ');
+    return text;
+  }
+
   var STOPWORDS = {};
   ('der die das und oder nicht kein ist sind war hat haben mit für von auf bei im in ' +
     'den dem des ein eine einen zu sich auch als aus wenn dann aber wie was wir sie ich du es')
@@ -1209,7 +1282,7 @@
    * ------------------------------------------------------------------ */
 
   function addLine(text) {
-    var clean = cleanTranscriptText(text);
+    var clean = domainFix(cleanTranscriptText(text));
     if (!clean) return;
     var call = ensureLiveCall();
     call.lines.push({ speaker: state.speaker, text: clean, ts: Date.now() });
@@ -1292,6 +1365,19 @@
     });
   }
 
+  function myMemoryTranslate(text, line) {
+    var cache = trCacheLoad();
+    var url = 'https://api.mymemory.translated.net/get?langpair=de|zh-CN&q=' + encodeURIComponent(text.slice(0, 480));
+    fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (data) {
+      var zh = data && data.responseData && data.responseData.translatedText;
+      zh = String(zh || '').replace(/\s+/g, ' ').trim();
+      if (!zh || /^\s*$/.test(zh)) return;
+      cache[text] = zh;
+      trCacheSave();
+      applyTranslation(line, zh);
+    }).catch(function () { /* 兜底也失败就保持原文 */ });
+  }
+
   function translateLine(line) {
     if (!line || !line.text) return;
     var text = String(line.text).trim();
@@ -1304,12 +1390,34 @@
     var cfg = state.ai.cfg || loadAiConfig();
     if (!cfg || !cfg.key) {
       if (isLocalOrigin()) localTranslate(text, line);
+      else myMemoryTranslate(text, line);
       return;
     }
 
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
-    var timer = setTimeout(function () { if (controller) try { controller.abort(); } catch (e) {} }, 6000);
+    var timer = setTimeout(function () { if (controller) try { controller.abort(); } catch (e) {} }, 12000);
+    var previewTimer = null;
     var gloss = TR_GLOSSARY.map(function (p) { return p[0] + '=' + p[1]; }).join('；');
+    var zh = '';
+    var finished = false;
+
+    function preview() {
+      if (previewTimer) return;
+      previewTimer = setTimeout(function () {
+        previewTimer = null;
+        if (!finished && zh) applyTranslation(line, zh);
+      }, 200);
+    }
+    function finish(finalText) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      var out = String(finalText || zh).replace(/^["“]+|["”]+$/g, '').trim();
+      if (!out) { myMemoryTranslate(text, line); return; }
+      cache[text] = out;
+      trCacheSave();
+      applyTranslation(line, out);
+    }
 
     fetch(cfg.endpoint || AI_ENDPOINT, {
       method: 'POST',
@@ -1320,7 +1428,8 @@
       body: JSON.stringify({
         model: cfg.model || AI_MODEL,
         temperature: 0.1,
-        max_tokens: 180,
+        max_tokens: 160,
+        stream: true,
         messages: [
           { role: 'system', content: '你是光伏储能产品的德语电话口译员。把用户给的德语电话内容翻译成简体中文：忠实、口语、一两句即可；术语按对照表：' + gloss + '。只输出中文译文，不要解释、不要加引号。' },
           { role: 'user', content: text }
@@ -1328,17 +1437,44 @@
       }),
       signal: controller ? controller.signal : undefined
     }).then(function (res) {
-      return res.json();
-    }).then(function (data) {
+      if (!res.ok || !res.body || !res.body.getReader) {
+        return res.text().then(function (t) {
+          var j = {};
+          try { j = JSON.parse(t); } catch (e) { j = {}; }
+          var c = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+          finish(c || '');
+        });
+      }
+      var reader = res.body.getReader();
+      var dec = new TextDecoder();
+      var buf = '';
+      function pump() {
+        reader.read().then(function (chunk) {
+          if (chunk.done) { finish(''); return; }
+          buf += dec.decode(chunk.value, { stream: true });
+          var lines = buf.split('\n');
+          buf = lines.pop();
+          lines.forEach(function (raw) {
+            var t = raw.trim();
+            if (!t || t.indexOf('data:') !== 0) return;
+            var payload = t.slice(5).trim();
+            if (payload === '[DONE]') return;
+            try {
+              var j = JSON.parse(payload);
+              var d = j.choices && j.choices[0] && j.choices[0].delta;
+              var c = d && d.content;
+              if (c) { zh += c; preview(); }
+            } catch (e) { /* 忽略半包 */ }
+          });
+          pump();
+        }).catch(function () { finish(''); });
+      }
+      pump();
+    }).catch(function () {
       clearTimeout(timer);
-      var zh = '';
-      try { zh = data.choices[0].message.content || ''; } catch (err) { zh = ''; }
-      zh = String(zh).replace(/^["“]+|["”]+$/g, '').trim();
-      if (!zh) return;
-      cache[text] = zh;
-      trCacheSave();
-      applyTranslation(line, zh);
-    }).catch(function () { clearTimeout(timer); });
+      finished = true;
+      myMemoryTranslate(text, line);
+    });
   }
 
   function retranslateLive() {
