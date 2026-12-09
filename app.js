@@ -24,6 +24,15 @@
   var flash = { cat: 'all', only: false, pos: 0, flipped: false, deck: null, idx: 0, again: [], done: 0, known: 0, finished: false };
   var quiz = { active: false, finished: false, pos: 0, picked: null, answers: [], order: [] };
 
+  /* v5.0：站点版本与更新说明（用于「关于」卡与二号机核对） */
+  var SITE_VERSION = '5.0.0';
+  var UPDATE_NOTES = [
+    'v5.0 全局搜索：Ctrl+K 一次搜 FAQ / 文章 / 术语',
+    'v5.0 进度导出/导入：换电脑、清缓存都不丢',
+    'v4.9 FAQ 161 条 + 通话历史与会话纪要',
+    'v4.8 首访引导、键盘 1–6 切页'
+  ];
+
   /* ---------------- 小工具 ---------------- */
   function el(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
   function txt(tag, cls, s) { var n = el(tag, cls); n.textContent = (s == null ? '' : String(s)); return n; }
@@ -172,6 +181,7 @@
     append(scenPanel, scenHead, scenBody);
     append(row, termPanel, scenPanel);
     host.appendChild(row);
+    host.appendChild(renderAboutPanel());
 
     host.appendChild(el('div', 'divider'));
 
@@ -1121,6 +1131,13 @@
     var action = actioner.getAttribute('data-action');
     var id = actioner.getAttribute('data-id');
 
+    if (action === 'search-open') { openSearch(); return; }
+    if (action === 'search-close') { closeSearch(); return; }
+    if (action === 'search-jump') { navigateSearch(searchHits[parseInt(actioner.getAttribute('data-idx'), 10) || 0]); return; }
+    if (action === 'progress-export') { exportProgress(); return; }
+    if (action === 'progress-import') { pickProgressFile(); return; }
+    if (action === 'check-update') { showToast('正在刷新…'); location.reload(); return; }
+
     if (action === 'filter-products') { state.productFilter = actioner.getAttribute('data-cat'); renderProducts(); return; }
     if (action === 'toggle-product') {
       var card = actioner.closest('.product-card');
@@ -1369,6 +1386,7 @@
 
   function handleInput(e) {
     var t = e.target;
+    if (t && t.id === 'search-input') { renderSearchResults(t.value); return; }
     if (t && t.id === 'kb-search') { state.kb.q = t.value; state.kb.faqLimit = 40; state.kb.artLimit = 60; renderWissen(); }
   }
 
@@ -1387,6 +1405,269 @@
     if (t.classList && t.classList.contains('flashcard')) { e.preventDefault(); flash.flipped = !flash.flipped; renderTrainer(); }
   }
 
+
+  /* =========================================================================
+     v5.0：全局搜索 / 进度备份 / 版本卡
+     ========================================================================= */
+  var searchHits = [];
+  var searchActive = -1;
+  var searchIndexCache = null;
+
+  function foldSearch(s) {
+    return String(s == null ? '' : s).toLowerCase()
+      .replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  function buildSearchIndex() {
+    if (searchIndexCache) return searchIndexCache;
+    var idx = [];
+    (KB.faq || []).forEach(function (f) {
+      var tags = f.tags || {};
+      var tagText = [].concat(tags.de || [], tags.zh || [], tags.en || []).join(' ');
+      idx.push({
+        type: 'FAQ', view: 'faq', id: f.id,
+        title: f.q_zh || f.id,
+        sub: String(f.a_de || '').slice(0, 90),
+        hay: foldSearch([f.id, f.q_zh, tagText, f.a_de, f.a_zh].join(' '))
+      });
+    });
+    (KB.articles || []).forEach(function (a) {
+      var title = a.title || a.id;
+      idx.push({
+        type: 'Artikel', view: 'articles', id: a.id,
+        title: title,
+        sub: String(a.text || '').slice(0, 90),
+        hay: foldSearch([title, a.text, a.category, a.kind].join(' '))
+      });
+    });
+    (DATA.glossary || []).forEach(function (g) {
+      idx.push({
+        type: '术语', view: 'glossary', id: g.de,
+        title: g.de,
+        sub: g.zh || '',
+        hay: foldSearch([g.de, g.zh, g.category, g.example].join(' '))
+      });
+    });
+    searchIndexCache = idx;
+    return idx;
+  }
+
+  function searchOverlay() { return document.getElementById('search-overlay'); }
+  function searchInput() { return document.getElementById('search-input'); }
+  function searchResultsHost() { return document.getElementById('search-results'); }
+
+  function openSearch() {
+    var ov = searchOverlay();
+    if (!ov) return;
+    ov.hidden = false;
+    document.body.classList.add('is-searching');
+    renderSearchResults('');
+    var inp = searchInput();
+    if (inp) { inp.value = ''; inp.focus(); }
+  }
+
+  function closeSearch() {
+    var ov = searchOverlay();
+    if (!ov) return;
+    ov.hidden = true;
+    document.body.classList.remove('is-searching');
+    searchActive = -1;
+    var host = searchResultsHost();
+    if (host) clear(host);
+  }
+
+  function runSearch(q) {
+    var fq = foldSearch(q);
+    if (!fq) return [];
+    var tokens = fq.split(' ').filter(Boolean);
+    var all = buildSearchIndex();
+    var out = [];
+    for (var i = 0; i < all.length && out.length < 24; i++) {
+      var hit = true;
+      for (var t = 0; t < tokens.length; t++) {
+        if (all[i].hay.indexOf(tokens[t]) === -1) { hit = false; break; }
+      }
+      if (hit) out.push(all[i]);
+    }
+    return out;
+  }
+
+  function markActiveSearch() {
+    var host = searchResultsHost();
+    if (!host) return;
+    $all('.search-result', host).forEach(function (node, i) {
+      node.classList.toggle('is-active', i === searchActive);
+      if (i === searchActive && node.scrollIntoView) node.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function renderSearchResults(q) {
+    var host = searchResultsHost();
+    if (!host) return;
+    clear(host);
+    searchHits = runSearch(q);
+    searchActive = searchHits.length ? 0 : -1;
+    if (!String(q).trim()) {
+      host.appendChild(txt('p', 'search-empty muted', '输入关键词：故障码（F17）、产品（T30）、德语词（Netzfehler）或中文（电池不充电）。'));
+      return;
+    }
+    if (!searchHits.length) {
+      host.appendChild(txt('p', 'search-empty muted', '没有匹配结果。试试更短的关键词，或到 Wissen 页用筛选浏览。'));
+      return;
+    }
+    searchHits.forEach(function (hit, i) {
+      var row = el('button', 'search-result');
+      row.type = 'button';
+      row.setAttribute('data-action', 'search-jump');
+      row.setAttribute('data-idx', String(i));
+      var head = el('span', 'search-result__head');
+      append(head,
+        txt('span', 'search-result__type', hit.type),
+        txt('strong', 'search-result__title', hit.title));
+      row.appendChild(head);
+      if (hit.sub) row.appendChild(txt('span', 'search-result__sub', hit.sub));
+      host.appendChild(row);
+    });
+    markActiveSearch();
+  }
+
+  function navigateSearch(hit) {
+    if (!hit) return;
+    closeSearch();
+    state.kb.tab = hit.view;
+    state.kb.faqLimit = 40;
+    state.kb.artLimit = 60;
+    var inp = document.getElementById('kb-search');
+    if (hit.view === 'glossary') {
+      state.kb.q = hit.title;
+    } else {
+      state.kb.q = (searchInput() && searchInput().value) || '';
+    }
+    if (inp) inp.value = state.kb.q;
+    setView('wissen');
+  }
+
+  function mergeProgress(p) {
+    function union(a, b) {
+      var out = a.slice();
+      (b || []).forEach(function (x) { if (out.indexOf(x) === -1) out.push(x); });
+      return out;
+    }
+    if (Array.isArray(p.mastered)) progress.mastered = union(progress.mastered, p.mastered);
+    if (Array.isArray(p.doneScenarios)) progress.doneScenarios = union(progress.doneScenarios, p.doneScenarios);
+    if (Array.isArray(p.kbDone)) progress.kbDone = union(progress.kbDone, p.kbDone);
+    if (p.skillChecks && typeof p.skillChecks === 'object') {
+      Object.keys(p.skillChecks).forEach(function (k) { if (p.skillChecks[k]) progress.skillChecks[k] = true; });
+    }
+    if (typeof p.quizBest === 'number' && p.quizBest > progress.quizBest) progress.quizBest = p.quizBest;
+    if (typeof p.quizAttempts === 'number') progress.quizAttempts = Math.max(progress.quizAttempts || 0, p.quizAttempts);
+    if (Array.isArray(p.kbCustom)) {
+      p.kbCustom.forEach(function (item) {
+        if (!item || !item.id) return;
+        var exists = progress.kbCustom.some(function (x) { return x && x.id === item.id; });
+        if (!exists) progress.kbCustom.push(item);
+      });
+    }
+  }
+
+  function exportProgress() {
+    var payload = { app: 'solax-service-trainer', version: SITE_VERSION, exportedAt: new Date().toISOString(), progress: progress };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'solax-progress-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 0);
+    showToast('已导出进度文件，保存好它（换电脑导入即可）');
+  }
+
+  function pickProgressFile() {
+    var input = document.getElementById('progress-file-input');
+    if (!input) {
+      input = document.createElement('input');
+      input.type = 'file';
+      input.id = 'progress-file-input';
+      input.accept = '.json,application/json';
+      input.hidden = true;
+      input.addEventListener('change', function () {
+        var f = input.files && input.files[0];
+        input.value = '';
+        if (!f) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          try {
+            var raw = JSON.parse(String(reader.result || '{}'));
+            var p = raw && raw.progress && typeof raw.progress === 'object' ? raw.progress : raw;
+            if (!p || typeof p !== 'object') throw new Error('格式不正确');
+            mergeProgress(p);
+            saveProgress();
+            renderChip();
+            renderDashboard();
+            showToast('进度已导入并合并');
+          } catch (err) {
+            showToast('导入失败：' + err.message);
+          }
+        };
+        reader.onerror = function () { showToast('读取文件失败'); };
+        reader.readAsText(f, 'utf-8');
+      });
+      document.body.appendChild(input);
+    }
+    input.click();
+  }
+
+  function renderAboutPanel() {
+    var panel = el('section', 'panel version-card');
+    var head = el('div', 'panel__head');
+    append(head, txt('h2', 'panel__title', '关于 · 版本与进度备份'),
+      txt('span', 'muted', 'Version ' + SITE_VERSION));
+    var body = el('div', 'panel__body');
+    var row = el('div', 'version-card__row');
+    var exp = el('button', 'btn btn--sm');
+    exp.type = 'button'; exp.setAttribute('data-action', 'progress-export'); exp.textContent = '导出进度 JSON';
+    var imp = el('button', 'btn btn--sm btn--ghost');
+    imp.type = 'button'; imp.setAttribute('data-action', 'progress-import'); imp.textContent = '导入进度';
+    var refresh = el('button', 'btn btn--sm btn--ghost');
+    refresh.type = 'button'; refresh.setAttribute('data-action', 'check-update'); refresh.textContent = '刷新到最新版';
+    append(row, exp, imp, refresh);
+    var notes = el('ul', 'version-card__notes');
+    UPDATE_NOTES.forEach(function (n) { notes.appendChild(txt('li', '', n)); });
+    var tip = txt('p', 'version-card__tip muted',
+      '换电脑或清缓存前先「导出进度」；到新机器「导入进度」即可恢复术语、场景、测验、已练 FAQ。');
+    append(body, row, notes, tip);
+    append(panel, head, body);
+    return panel;
+  }
+
+  /* v5.0：Ctrl+K 全局搜索 + 弹层键盘 */
+  function globalSearchKeys(e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      openSearch();
+      return;
+    }
+    var ov = document.getElementById('search-overlay');
+    if (!ov || ov.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeSearch(); return; }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (searchHits.length) { searchActive = (searchActive + 1) % searchHits.length; markActiveSearch(); }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (searchHits.length) { searchActive = (searchActive - 1 + searchHits.length) % searchHits.length; markActiveSearch(); }
+      return;
+    }
+    if (e.key === 'Enter') {
+      if (searchActive >= 0 && searchHits[searchActive]) { e.preventDefault(); navigateSearch(searchHits[searchActive]); }
+      return;
+    }
+  }
+
   /* ---------------- 启动 ---------------- */
   function init() {
     if (!DATA) {
@@ -1403,6 +1684,7 @@
     document.addEventListener('change', handleChange);
     document.addEventListener('input', handleInput);
     document.addEventListener('keydown', handleKey);
+    document.addEventListener('keydown', globalSearchKeys);
     window.addEventListener('hashchange', function () {
       var name = (location.hash || '').replace('#', '');
       if (VIEWS.indexOf(name) !== -1 && name !== state.view) setView(name);

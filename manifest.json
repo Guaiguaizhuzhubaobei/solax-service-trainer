@@ -1,6 +1,6 @@
 {
-  "built": "2026-12-08T19:23:45.745Z",
-  "version": "4.9.0",
+  "built": "2026-12-09T20:23:05.474Z",
+  "version": "5.0.0",
   "files": [
     {
       "path": "admin.html",
@@ -12,7 +12,7 @@
     },
     {
       "path": "app.js",
-      "size": 62586
+      "size": 73741
     },
     {
       "path": "assistant/assistant.css",
@@ -32,7 +32,7 @@
     },
     {
       "path": "index.html",
-      "size": 6729
+      "size": 7840
     },
     {
       "path": "secure/kb.enc.json",
@@ -40,11 +40,11 @@
     },
     {
       "path": "secure/payload.js",
-      "size": 290824
+      "size": 290820
     },
     {
       "path": "styles.css",
-      "size": 37222
+      "size": 40345
     }
   ]
 }
