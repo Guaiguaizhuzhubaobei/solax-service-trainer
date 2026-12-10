@@ -1,6 +1,6 @@
 {
-  "built": "2026-12-10T17:15:42.935Z",
-  "version": "5.1.0",
+  "built": "2026-12-10T17:49:19.657Z",
+  "version": "5.1.1",
   "files": [
     {
       "path": "admin.html",
@@ -36,11 +36,11 @@
     },
     {
       "path": "secure/kb.enc.json",
-      "size": 455644
+      "size": 452360
     },
     {
       "path": "secure/payload.js",
-      "size": 507804
+      "size": 504404
     },
     {
       "path": "styles.css",
