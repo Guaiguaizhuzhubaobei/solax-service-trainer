@@ -1,6 +1,6 @@
 {
-  "built": "2026-12-11T19:06:13.086Z",
-  "version": "6.1.0",
+  "built": "2026-12-11T19:21:23.812Z",
+  "version": "6.1.1",
   "files": [
     {
       "path": "admin.html",
@@ -12,7 +12,7 @@
     },
     {
       "path": "app.js",
-      "size": 74058
+      "size": 74449
     },
     {
       "path": "assistant/assistant.css",
@@ -24,7 +24,7 @@
     },
     {
       "path": "assistant/index.html",
-      "size": 7464
+      "size": 8116
     },
     {
       "path": "gate.js",
@@ -44,7 +44,7 @@
     },
     {
       "path": "styles.css",
-      "size": 41214
+      "size": 41381
     }
   ]
 }

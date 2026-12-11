@@ -128,5 +128,24 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="assistant.js"></script>
+
+<script>
+/* v6.1.1：内嵌在训练网站里时，把文档高度上报给父页面，避免出现双滚动条。 */
+(function () {
+  function report() {
+    try {
+      var h = Math.max(
+        document.documentElement.scrollHeight,
+        document.body ? document.body.scrollHeight : 0
+      );
+      if (parent !== window) parent.postMessage({ type: 'solax-assist-height', height: h }, '*');
+    } catch (e) {}
+  }
+  window.addEventListener('load', report);
+  window.addEventListener('resize', report);
+  if (window.ResizeObserver && document.body) new ResizeObserver(report).observe(document.body);
+  setInterval(report, 1500);
+})();
+</script>
 </body>
 </html>

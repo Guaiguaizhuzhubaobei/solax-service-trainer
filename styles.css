@@ -1916,3 +1916,6 @@ html.gate-locked body > *:not(#gate) { visibility: hidden; }
 .paste-input{width:100%;box-sizing:border-box;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:10px;font:inherit;font-size:13px;resize:vertical}
 .paste-actions{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
 .paste-status{font-size:12px;color:var(--muted)}
+
+/* --- v6.1.1：语音页 iframe 自适应高度 --- */
+.voice-frame{transition:height .18s ease;background:radial-gradient(circle at 50% 0%,#12203a 0%,#0b1220 70%)}

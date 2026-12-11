@@ -1090,6 +1090,17 @@
     }
   }
 
+  /* v6.1.1：语音页 iframe 高度跟随内容，消除双滚动条 */
+  window.addEventListener('message', function (e) {
+    var d = e && e.data;
+    if (!d || d.type !== 'solax-assist-height') return;
+    var f = $('#voice-frame');
+    if (!f) return;
+    var h = Number(d.height) || 0;
+    if (h < 400) return;
+    f.style.height = Math.min(Math.max(h + 8, 640), 2400) + 'px';
+  });
+
   function setView(name) {
     if (VIEWS.indexOf(name) === -1) name = 'dashboard';
     state.view = name;
