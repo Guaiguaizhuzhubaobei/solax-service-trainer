@@ -1017,6 +1017,58 @@
     }, AI_DEBOUNCE_MS);
   }
 
+  /* v6.1：知识库优先上下文 —— FAQ 中文方案/德语答 + 相关文章正文 + 命中的术语 */
+  function kbContext(text) {
+    var kb = state.kb || window.SOLAX_KB;
+    if (!kb || !text) return '';
+    var out = [];
+    var words = extractKeywords(text);
+    var faqHits = pickFaqs(text, kb.faq || [], 3);
+    if (faqHits.length) {
+      out.push('【FAQ】');
+      faqHits.forEach(function (hit) {
+        var f = hit.faq;
+        out.push('- ' + (f.q_zh || '') + '（' + Math.round(hit.score * 10) / 10 + ' 分）');
+        if (f.a_zh) out.push('  中文方案：' + String(f.a_zh).replace(/\s+/g, ' ').slice(0, 400));
+        if (f.a_de) out.push('  德语回答：' + String(f.a_de).replace(/\s+/g, ' ').slice(0, 300));
+      });
+    }
+    if (words.length && (kb.articles || []).length) {
+      var artHits = pickArticles(text, kb.articles, 3, words);
+      if (artHits.length) {
+        out.push('【官方文章】');
+        artHits.forEach(function (hit) {
+          var a = hit.article;
+          out.push('- ' + (a.title || '') + '\n  ' + String(a.text || '').replace(/\s+/g, ' ').slice(0, 600));
+        });
+      }
+    }
+    var gloss = glossaryHits(text);
+    if (gloss.length) out.push('【术语】' + gloss.join('；'));
+    return out.join('\n');
+  }
+
+  function glossaryHits(text) {
+    var kb = state.kb || window.SOLAX_KB;
+    var g = kb && kb.glossary;
+    if (!g) return [];
+    var arr = [];
+    if (Array.isArray(g)) arr = g;
+    else if (g.de && typeof g.de === 'object' && !Array.isArray(g.de)) {
+      arr = Object.keys(g.de).map(function (k) { return { de: k, zh: g.de[k] }; });
+    } else if (Array.isArray(g.de)) arr = g.de;
+    var low = String(text || '').toLowerCase();
+    var out = [];
+    arr.forEach(function (it) {
+      if (out.length >= 8 || !it) return;
+      var de = it.de || it.term || '';
+      if (de && low.indexOf(String(de).toLowerCase()) >= 0) {
+        out.push(de + '=' + (it.zh || it.meaning || ''));
+      }
+    });
+    return out;
+  }
+
   function aiCtx() {
     /* 给 AI 的上下文：最近几轮对话（客户+我）+ 最相关的一篇官方文章摘要 */
     var call = viewedCall();
@@ -1025,15 +1077,7 @@
       return (l.speaker === 'agent' ? '我' : '客户') + ': ' + l.text;
     }).join('\n');
     var text = normalize(call.lines.slice(-3).map(function (l) { return l.text; }).join(' '));
-    var article = '';
-    if (state.kb && text) {
-      var words = extractKeywords(text);
-      var hits = pickArticles(text, state.kb.articles, 1, words);
-      article = hits.map(function (hit) {
-        var a = hit.article;
-        return '- ' + (a.title || '') + '\n' + String(a.text || '').replace(/\s+/g, ' ').slice(0, 300);
-      }).join('\n');
-    }
+    var kbBlock = kbContext(text);
     var out = '';
     if (conv) out += '最近对话：\n' + conv;
     if (state.ai.hist && state.ai.hist.length) {
@@ -1042,7 +1086,7 @@
       }).join('\n');
       if (hs) out += (out ? '\n\n' : '') + '历史通话参考（同一客户/同类问题的往期记录）：\n' + hs;
     }
-    if (article) out += (out ? '\n\n' : '') + '可能相关的官方资料：\n' + article;
+    if (kbBlock) out += (out ? '\n\n' : '') + '知识库命中（优先引用，不确定就说不确定）：\n' + kbBlock;
     return out;
   }
 
@@ -1226,7 +1270,9 @@
         {
           role: 'system',
           content: '你是 SolaX（艾罗能源）德国售后技术支持助手，熟悉光伏逆变器、储能电池、并网/离网、电表 CT、采集器、Export Control、EPS 备电。' +
-            '客户用德语描述问题；若给出「最近对话」，请结合上下文理解客户当前这句话（含指代、追问）。请严格按以下格式输出，不要任何多余内容：\n' +
+            '客户用德语描述问题；若给出「最近对话」，请结合上下文理解客户当前这句话（含指代、追问）。\n' +
+            '若下一条消息给了「知识库命中」，请优先依据其中的 FAQ/文章事实作答，并尽量与知识库一致；知识库里没有的，按 SolaX 通用排查逻辑给可执行建议，但不要编造具体参数、固件号或政策。\n' +
+            '请严格按以下格式输出，不要任何多余内容：\n' +
             '[ZH] 中文处理方案：2-3 句、不超过 100 字，给可执行排查步骤，必要时说明要客户提供机型/SN/故障码。\n' +
             '[DE] 德语客户回复：2-3 句、不超过 55 词，Sie-Form，礼貌简洁，可直接念给客户。'
         },
