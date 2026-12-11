@@ -83,7 +83,13 @@
     document.body.appendChild(s);
   }
 
+  function hideBoot() {
+    var o = document.getElementById('boot-overlay');
+    if (o && o.parentNode) o.parentNode.removeChild(o);
+  }
+
   function reveal() {
+    hideBoot();
     var gate = document.getElementById('gate');
     if (gate) gate.remove();
     document.documentElement.classList.remove('gate-locked');
@@ -202,7 +208,14 @@
         sessionStorage.setItem(KEY_PAYLOAD, JSON.stringify(files));
         sessionStorage.setItem(KEY_UNLOCKED, '1');
         installFiles(files);
-        await remoteKb(pw);
+        var kbOk = await remoteKb(pw);
+        if (!kbOk) {
+          showError('知识库加载失败（网络慢或 secure/kb.enc.json 缺失），请点「重试」或刷新页面。');
+          btn.disabled = false;
+          btn.textContent = '重试';
+          busy = false;
+          return;
+        }
         mountApp();
       } catch (e) {
         showError('密码不正确，请重试。');
@@ -219,6 +232,7 @@
   }
 
   function start() {
+    hideBoot();
     if (!P) {
       document.body.insertAdjacentHTML('beforeend', '<p style="padding:40px;color:#f66">缺少安全载荷 secure/payload.js，请重新部署。</p>');
       return;
@@ -229,6 +243,12 @@
       try {
         var files = JSON.parse(cached);
         installFiles(files);
+        var kbText = null;
+        try { kbText = sessionStorage.getItem(KEY_KB); } catch (e) { kbText = null; }
+        if (kbText) {
+          try { window.SOLAX_KB = JSON.parse(kbText); } catch (e) { window.SOLAX_KB = null; }
+        }
+        if (!window.SOLAX_KB) { buildGate(); return; }
         mountApp();
         return;
       } catch (e) { /* 缓存坏了就走密码流程 */ }

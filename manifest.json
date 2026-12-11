@@ -1,6 +1,6 @@
 {
-  "built": "2026-12-10T19:40:50.861Z",
-  "version": "5.2.2",
+  "built": "2026-12-11T17:14:24.947Z",
+  "version": "5.3.0",
   "files": [
     {
       "path": "admin.html",
@@ -28,11 +28,11 @@
     },
     {
       "path": "gate.js",
-      "size": 9003
+      "size": 9750
     },
     {
       "path": "index.html",
-      "size": 7840
+      "size": 9000
     },
     {
       "path": "secure/kb.enc.json",
@@ -40,7 +40,7 @@
     },
     {
       "path": "secure/payload.js",
-      "size": 523412
+      "size": 40788
     },
     {
       "path": "styles.css",
