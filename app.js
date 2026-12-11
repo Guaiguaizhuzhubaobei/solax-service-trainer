@@ -9,7 +9,7 @@
   var DATA = window.SOLAX_DATA;
   var KB = window.SOLAX_KB || { meta: { counts: {} }, faq: [], articles: [], glossary: {} };
   var STORE_KEY = 'solaxTrainerProgress.v1';
-  var VIEWS = ['dashboard', 'products', 'skills', 'trainer', 'quiz', 'wissen'];
+  var VIEWS = ['dashboard', 'products', 'skills', 'trainer', 'quiz', 'wissen', 'voice'];
 
   /* 全局状态（页面重渲染时保持） */
   var progress = loadProgress();   // localStorage 里的训练进度
@@ -1081,6 +1081,15 @@
   /* =========================================================================
      视图切换 / 事件
      ========================================================================= */
+  /* v6：语音助手内嵌（同源 iframe，共享 sessionStorage 里的知识库） */
+  function renderVoice() {
+    var f = $('#voice-frame');
+    if (!f) return;
+    if (!f.getAttribute('src')) {
+      f.setAttribute('src', 'assistant/index.html');
+    }
+  }
+
   function setView(name) {
     if (VIEWS.indexOf(name) === -1) name = 'dashboard';
     state.view = name;
@@ -1097,6 +1106,7 @@
     if (name === 'trainer') renderTrainer();
     if (name === 'quiz') renderQuiz();
     if (name === 'wissen') renderWissen();
+    if (name === 'voice') renderVoice();
   }
 
   function openScenario(id) {

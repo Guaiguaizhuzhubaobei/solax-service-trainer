@@ -646,3 +646,15 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 .summary-block__actions{display:flex;gap:8px}
 .summary-block__body{padding:12px 14px;font-size:13px;line-height:1.7;color:var(--text);white-space:pre-wrap}
 .summary-block__body b{color:var(--accent)}
+
+/* --- v6：语音助手内嵌 --- */
+.voice-shell{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--bg-elev)}
+.voice-frame{display:block;width:100%;height:min(78vh,900px);border:0;background:#0b1220}
+.voice-tip{margin-top:10px;font-size:12px}
+/* --- v6：文本同传 --- */
+.paste-block{border:1px dashed var(--line);border-radius:12px;padding:12px 14px;margin:0 0 14px;background:rgba(255,255,255,.02)}
+.paste-block__head h3{margin:0 0 4px;font-size:14px}
+.paste-block__head p{margin:0 0 8px;font-size:12px}
+.paste-input{width:100%;box-sizing:border-box;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:10px;font:inherit;font-size:13px;resize:vertical}
+.paste-actions{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.paste-status{font-size:12px;color:var(--muted)}

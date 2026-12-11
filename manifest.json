@@ -1,6 +1,6 @@
 {
-  "built": "2026-12-11T17:14:24.947Z",
-  "version": "5.3.0",
+  "built": "2026-12-11T17:43:50.058Z",
+  "version": "6.0.0",
   "files": [
     {
       "path": "admin.html",
@@ -12,27 +12,27 @@
     },
     {
       "path": "app.js",
-      "size": 73741
+      "size": 74058
     },
     {
       "path": "assistant/assistant.css",
-      "size": 15753
+      "size": 16622
     },
     {
       "path": "assistant/assistant.js",
-      "size": 85490
+      "size": 87484
     },
     {
       "path": "assistant/index.html",
-      "size": 6582
+      "size": 7464
     },
     {
       "path": "gate.js",
-      "size": 9750
+      "size": 10811
     },
     {
       "path": "index.html",
-      "size": 9000
+      "size": 9767
     },
     {
       "path": "secure/kb.enc.json",
@@ -44,7 +44,7 @@
     },
     {
       "path": "styles.css",
-      "size": 40345
+      "size": 41214
     }
   ]
 }

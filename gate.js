@@ -52,11 +52,10 @@
   }
 
   /* 运行时拉取「已发布」的知识库：不需要重新构建网站，管理页发布后下一次解锁即生效。 */
+  /* 运行时拉取「已发布」的知识库：不需要重新构建网站，管理页发布后下一次解锁即生效。
+     密文缓存在 localStorage：第一次下载 ~459 KB，之后打开直接解密（<1 秒）。 */
   async function remoteKb(password) {
-    try {
-      var res = await fetch('secure/kb.enc.json?ts=' + Date.now(), { cache: 'no-store' });
-      if (!res.ok) return false;
-      var q = await res.json();
+    async function decryptQ(q) {
       if (!q || !q.blob) return false;
       var key = await deriveKey(password, q.salt, q.iter || 210000, ['decrypt']);
       var raw = b64ToBytes(q.blob);
@@ -68,8 +67,28 @@
       var obj = JSON.parse(text);
       if (!obj || !obj.faq) return false;
       window.SOLAX_KB = obj;
-      sessionStorage.setItem(KEY_KB, text);
+      try { sessionStorage.setItem(KEY_KB, text); } catch (e) { /* 大知识库可能超出配额，忽略 */ }
       return true;
+    }
+
+    var cached = null;
+    try { var s = localStorage.getItem('solax.kbEnc.v1'); if (s) cached = JSON.parse(s); } catch (e) { cached = null; }
+    if (cached) {
+      try { if (await decryptQ(cached)) return true; } catch (e) { /* 密码变了或缓存损坏 → 重新下载 */ }
+    }
+
+    try {
+      var ctrl = new AbortController();
+      var timer = setTimeout(function () { ctrl.abort(); }, 45000);
+      var res = await fetch('secure/kb.enc.json?ts=' + Date.now(), { cache: 'no-store', signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!res.ok) return false;
+      var q = await res.json();
+      var ok = await decryptQ(q);
+      if (ok) {
+        try { localStorage.setItem('solax.kbEnc.v1', JSON.stringify(q)); } catch (e) { /* 配额不足则每次下载 */ }
+      }
+      return ok;
     } catch (e) {
       return false;
     }
@@ -208,6 +227,7 @@
         sessionStorage.setItem(KEY_PAYLOAD, JSON.stringify(files));
         sessionStorage.setItem(KEY_UNLOCKED, '1');
         installFiles(files);
+        btn.textContent = '正在下载知识库…（首次约 5–15 秒）';
         var kbOk = await remoteKb(pw);
         if (!kbOk) {
           showError('知识库加载失败（网络慢或 secure/kb.enc.json 缺失），请点「重试」或刷新页面。');

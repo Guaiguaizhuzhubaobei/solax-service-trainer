@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="SolaX 在线通话助手：实时德语通话转写、知识库 FAQ 与官方文章建议、通话记录导出。纯静态页面，数据由主站解锁后注入。">
-<title>在线通话助手 · SolaX Service Trainer</title>
+<title>语音助手 · SolaX 服务训练助手</title>
 <link rel="stylesheet" href="assistant.css">
 </head>
 <body>
@@ -12,8 +12,8 @@
   <header class="app-head">
     <div class="brand">
       <a class="brand-link" href="../index.html">← 返回训练网站</a>
-      <h1 class="app-title">在线通话助手</h1>
-      <p class="app-sub">实时德语转写 · 知识库建议 · 通话记录导出（培训用，非官方工具）</p>
+      <h1 class="app-title">语音助手</h1>
+      <p class="app-sub">实时同传 · 知识库建议 · 录音转写 · 通话纪要（培训用，非官方工具）</p>
     </div>
     <div class="call-bar">
       <label class="call-bar__label" for="call-select">通话</label>
@@ -77,6 +77,20 @@
         <div id="summary-body" class="summary-block__body"></div>
       </div>
 
+
+      <div class="paste-block" id="paste-block">
+        <div class="paste-block__head">
+          <h3>文本同传 · Text-Simultan</h3>
+          <p class="muted">把客户整段原文粘进来，逐句转写并翻译；随后点「📝 通话小结」生成工单摘要。</p>
+        </div>
+        <textarea id="paste-input" class="paste-input" rows="4"
+          placeholder="粘贴德语/英语原文，例如：Unser Wechselrichter zeigt Fehler F17 und speist nicht ins Netz ein. Die Batterie lädt nicht mehr."></textarea>
+        <div class="paste-actions">
+          <button id="paste-translate" class="btn btn--primary" type="button">逐句同传</button>
+          <button id="paste-clear" class="btn btn--ghost" type="button">清空文本</button>
+          <span id="paste-status" class="paste-status" role="status" aria-live="polite"></span>
+        </div>
+      </div>
       <div id="transcript" class="transcript">
         <p id="transcript-empty" class="empty-hint">还没有转写内容。点击「开始」说话，或在下方手动输入。</p>
       </div>

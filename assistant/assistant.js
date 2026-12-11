@@ -1396,7 +1396,18 @@
   function dynamicGlossary(text) {
     var kb = state.kb || window.SOLAX_KB;
     if (!kb || !kb.glossary) return [];
-    var arr = Array.isArray(kb.glossary) ? kb.glossary : (kb.glossary.de || []);
+    /* v6.0.1：兼容两种 glossary 形态 —— 数组 [{de,zh}] 或字典 {de:{term:zh}} */
+    var g = kb.glossary;
+    var arr = [];
+    if (Array.isArray(g)) {
+      arr = g;
+    } else if (g && typeof g === 'object') {
+      var de = g.de;
+      if (Array.isArray(de)) arr = de;
+      else if (de && typeof de === 'object') {
+        arr = Object.keys(de).map(function (k) { return { de: k, zh: de[k] }; });
+      }
+    }
     var low = String(text || '').toLowerCase();
     var out = [];
     arr.forEach(function (it) {
@@ -2210,12 +2221,55 @@
     el.btnLocalCap = $('btn-localcap');
     el.captureHint = $('capture-hint');
     el.btnAskAi = $('btn-askai');
+    el.pasteInput = $('paste-input');
+    el.pasteTranslate = $('paste-translate');
+    el.pasteClear = $('paste-clear');
+    el.pasteStatus = $('paste-status');
+  }
+
+  /* v6：文本同传 —— 粘贴整段原文，按句拆开逐句转写 + 翻译 */
+  var TEXT_SPLIT_RE = /(?<=[.!?。！？])\s+/;
+
+  function pasteDistribute() {
+    var box = el.pasteInput;
+    if (!box) return;
+    var text = String(box.value || '').trim();
+    if (!text) {
+      if (el.pasteStatus) el.pasteStatus.textContent = '请先粘贴原文';
+      return;
+    }
+    var parts = [];
+    text.split(/\n+/).forEach(function (line) {
+      line.split(TEXT_SPLIT_RE).forEach(function (seg) {
+        var t = seg.trim();
+        if (t.length > 1) parts.push(t);
+      });
+    });
+    var prevSpeaker = state.speaker;
+    var ok = 0, errs = [];
+    state.speaker = 'customer';
+    parts.forEach(function (t) {
+      try { addLine(t); ok++; } catch (e) { errs.push(String((e && e.message) || e)); }
+    });
+    state.speaker = prevSpeaker;
+    if (el.pasteStatus) {
+      el.pasteStatus.textContent = errs.length
+        ? ('已加入 ' + ok + ' 句，失败 ' + errs.length + ' 句：' + errs[0])
+        : ('已加入 ' + ok + ' 句，正在翻译…');
+    }
+    if (el.pasteInput) el.pasteInput.value = '';
+    if (!state.translateOn && el.btnTranslate) el.btnTranslate.click();
   }
 
   function bindEvents() {
     if (state.bound) return;
     state.bound = true;
 
+    if (el.pasteTranslate) el.pasteTranslate.addEventListener('click', pasteDistribute);
+    if (el.pasteClear) el.pasteClear.addEventListener('click', function () {
+      if (el.pasteInput) el.pasteInput.value = '';
+      if (el.pasteStatus) el.pasteStatus.textContent = '';
+    });
     el.start.addEventListener('click', startAsr);
     el.stop.addEventListener('click', stopAsr);
     el.clear.addEventListener('click', clearLive);
