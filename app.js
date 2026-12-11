@@ -25,8 +25,9 @@
   var quiz = { active: false, finished: false, pos: 0, picked: null, answers: [], order: [] };
 
   /* v5.0：站点版本与更新说明（用于「关于」卡与二号机核对） */
-  var SITE_VERSION = '5.0.0';
+  var SITE_VERSION = '6.2.0';
   var UPDATE_NOTES = [
+  '6.2.0（2026-12-12）：新增本机工作台 v2（全局搜索 + 最近案例）；修复双机同步产生的重复提交，以及「关于」里版本号不随构建更新。',
     'v5.0 全局搜索：Ctrl+K 一次搜 FAQ / 文章 / 术语',
     'v5.0 进度导出/导入：换电脑、清缓存都不丢',
     'v4.9 FAQ 161 条 + 通话历史与会话纪要',
