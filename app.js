@@ -25,9 +25,9 @@
   var quiz = { active: false, finished: false, pos: 0, picked: null, answers: [], order: [] };
 
   /* v5.0：站点版本与更新说明（用于「关于」卡与二号机核对） */
-  var SITE_VERSION = '6.2.1';
+  var SITE_VERSION = '6.2.2';
   var UPDATE_NOTES = [
-      '6.2.1（2026-12-13）：检索准确性护栏——弱命中/无结果明示提示，FAQ 卡显示来源与匹配分；修正 6 条知识库答案。',
+      '6.2.2（2026-12-13）：检索准确性护栏——弱命中/无结果明示提示，FAQ 卡显示来源与匹配分；修正 6 条知识库答案。',
   '6.2.0（2026-12-12）：新增本机工作台 v2（全局搜索 + 最近案例）；修复双机同步产生的重复提交，以及「关于」里版本号不随构建更新。',
     'v5.0 全局搜索：Ctrl+K 一次搜 FAQ / 文章 / 术语',
     'v5.0 进度导出/导入：换电脑、清缓存都不丢',
@@ -966,8 +966,16 @@
       var artTab = document.querySelector('[data-kbtab="articles"]');
       if (artTab) artTab.textContent = 'Artikel · ' + (KB.articles || []).length;
       if (count) count.textContent = 'FAQ ' + faqs.length + ' / ' + (KB.faq || []).length + ' 条';
-      if (!faqs.length) { body.appendChild(txt('p', 'kb-empty', '没有匹配的 FAQ，换个关键词试试。')); return; }
       var _tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+      if (!faqs.length) {
+        if (q) {
+          body.appendChild(txt('div', 'kb-guard kb-guard--warn',
+            '未找到与「' + q + '」相关的 FAQ：请改用故障码 / 型号 / 德语关键词，或到官方资料核对，不要凭一条相近记录下结论。'));
+        } else {
+          body.appendChild(txt('p', 'kb-empty', '没有匹配的 FAQ，换个关键词试试。'));
+        }
+        return;
+      }
       var _strong = !q || faqs.some(function (f) {
         var title = String(f.q_zh || '').toLowerCase();
         return _tokens.every(function (tk) { return title.indexOf(tk) !== -1; });
@@ -983,12 +991,11 @@
         card.appendChild(head);
         var tags = el('div', 'kb-card__tags');
         var _src = String(f.source || '');
-        if (_src) {
-          var _srcLabel = _src === 'feishu-doc' ? '内部知识点'
-            : _src === 'howto' ? '技术问答'
-            : _src.indexOf('feishu') === 0 ? '内部 FAQ' : _src;
-          var srcTag = el('span', 'kb-tag kb-tag--src'); srcTag.textContent = _srcLabel; tags.appendChild(srcTag);
-        }
+        var _srcLabel = _src === 'feishu-doc' ? '内部知识点'
+          : _src === 'howto' ? '技术问答'
+          : _src.indexOf('feishu') === 0 ? '内部 FAQ'
+          : (_src ? _src : '官方 FAQ');
+        var srcTag = el('span', 'kb-tag kb-tag--src'); srcTag.textContent = _srcLabel; tags.appendChild(srcTag);
         var list = (f.tags && (f.tags.de || []).concat(f.tags.zh || [])) || [];
         list.slice(0, 5).forEach(function (t) {
           var tag = el('span', 'kb-tag'); tag.appendChild(kbMark(t)); tags.appendChild(tag);
