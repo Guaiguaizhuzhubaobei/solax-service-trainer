@@ -1,6 +1,6 @@
 {
-  "built": "2026-12-13T08:00:48.419Z",
-  "version": "6.2.2",
+  "built": "2026-12-13T08:06:00.625Z",
+  "version": "6.2.3",
   "files": [
     {
       "path": "admin.html",
@@ -20,7 +20,7 @@
     },
     {
       "path": "assistant/assistant.js",
-      "size": 90060
+      "size": 90998
     },
     {
       "path": "assistant/index.html",

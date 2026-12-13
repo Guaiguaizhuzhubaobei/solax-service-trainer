@@ -25,7 +25,7 @@
   var quiz = { active: false, finished: false, pos: 0, picked: null, answers: [], order: [] };
 
   /* v5.0：站点版本与更新说明（用于「关于」卡与二号机核对） */
-  var SITE_VERSION = '6.2.2';
+  var SITE_VERSION = '6.2.3';
   var UPDATE_NOTES = [
       '6.2.2（2026-12-13）：检索准确性护栏——弱命中/无结果明示提示，FAQ 卡显示来源与匹配分；修正 6 条知识库答案。',
   '6.2.0（2026-12-12）：新增本机工作台 v2（全局搜索 + 最近案例）；修复双机同步产生的重复提交，以及「关于」里版本号不随构建更新。',
