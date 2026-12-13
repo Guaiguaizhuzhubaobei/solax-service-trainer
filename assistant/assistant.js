@@ -760,6 +760,9 @@
     head.appendChild(make('span', 'faq-card__score',
       '#' + (index + 1) + ' · ' + (Math.round(hit.score * 100) / 100)));
     head.appendChild(make('span', 'faq-card__id', faq.id || ''));
+    var srcMap = { feishu: '内部 FAQ', 'feishu-doc': '内部知识点', howto: '技术问答' };
+    var srcLabel = srcMap[faq.source] || (faq.source ? String(faq.source) : '官方 FAQ');
+    head.appendChild(make('span', 'faq-card__src', srcLabel));
     card.appendChild(head);
 
     card.appendChild(make('h3', 'faq-card__q', faq.q_zh || faq.id || ''));
@@ -809,6 +812,11 @@
     if (!hits.length) {
       el.suggestFaq.appendChild(emptyHint('未匹配到知识库条目 —— 可手动输入关键词'));
       return;
+    }
+    if (hits[0].score < AI_HIT_THRESHOLD) {
+      var guard = make('p', 'faq-guard faq-guard--warn');
+      guard.textContent = '低置信度匹配：知识库没有明确对应条目，以下仅供参考；请核对官方资料/现场信息后再回复客户。';
+      el.suggestFaq.appendChild(guard);
     }
     hits.forEach(function (hit, index) {
       el.suggestFaq.appendChild(buildFaqCard(hit, index));

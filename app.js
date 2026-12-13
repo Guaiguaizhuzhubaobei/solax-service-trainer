@@ -25,8 +25,9 @@
   var quiz = { active: false, finished: false, pos: 0, picked: null, answers: [], order: [] };
 
   /* v5.0：站点版本与更新说明（用于「关于」卡与二号机核对） */
-  var SITE_VERSION = '6.2.0';
+  var SITE_VERSION = '6.2.1';
   var UPDATE_NOTES = [
+      '6.2.1（2026-12-13）：检索准确性护栏——弱命中/无结果明示提示，FAQ 卡显示来源与匹配分；修正 6 条知识库答案。',
   '6.2.0（2026-12-12）：新增本机工作台 v2（全局搜索 + 最近案例）；修复双机同步产生的重复提交，以及「关于」里版本号不随构建更新。',
     'v5.0 全局搜索：Ctrl+K 一次搜 FAQ / 文章 / 术语',
     'v5.0 进度导出/导入：换电脑、清缓存都不丢',
@@ -966,15 +967,27 @@
       if (artTab) artTab.textContent = 'Artikel · ' + (KB.articles || []).length;
       if (count) count.textContent = 'FAQ ' + faqs.length + ' / ' + (KB.faq || []).length + ' 条';
       if (!faqs.length) { body.appendChild(txt('p', 'kb-empty', '没有匹配的 FAQ，换个关键词试试。')); return; }
+      var _tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+      var _strong = !q || faqs.some(function (f) {
+        var title = String(f.q_zh || '').toLowerCase();
+        return _tokens.every(function (tk) { return title.indexOf(tk) !== -1; });
+      });
+      if (q && !_strong) {
+        body.appendChild(txt('div', 'kb-guard kb-guard--warn',
+          '没有「明确命中」的条目：以下按相关度排序，仅供排查参考；请结合官方资料/现场照片核对后再回复客户。'));
+      }
       var faqSlice = faqs.slice(0, kb.faqLimit || 40);
       faqSlice.forEach(function (f) {
         var card = el('article', 'kb-card');
         var head = el('h3', 'kb-card__q'); head.appendChild(kbMark(f.q_zh)); head.setAttribute('lang', 'zh-CN');
         card.appendChild(head);
         var tags = el('div', 'kb-card__tags');
-        if (String(f.source || '').indexOf('feishu') === 0) {
-          var srcLabel = f.source === 'feishu-doc' ? '内部知识点' : '内部 FAQ';
-          var srcTag = el('span', 'kb-tag kb-tag--src'); srcTag.textContent = srcLabel; tags.appendChild(srcTag);
+        var _src = String(f.source || '');
+        if (_src) {
+          var _srcLabel = _src === 'feishu-doc' ? '内部知识点'
+            : _src === 'howto' ? '技术问答'
+            : _src.indexOf('feishu') === 0 ? '内部 FAQ' : _src;
+          var srcTag = el('span', 'kb-tag kb-tag--src'); srcTag.textContent = _srcLabel; tags.appendChild(srcTag);
         }
         var list = (f.tags && (f.tags.de || []).concat(f.tags.zh || [])) || [];
         list.slice(0, 5).forEach(function (t) {

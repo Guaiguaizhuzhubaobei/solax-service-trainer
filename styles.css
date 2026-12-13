@@ -1919,3 +1919,9 @@ html.gate-locked body > *:not(#gate) { visibility: hidden; }
 
 /* --- v6.1.1：语音页 iframe 自适应高度 --- */
 .voice-frame{transition:height .18s ease;background:radial-gradient(circle at 50% 0%,#12203a 0%,#0b1220 70%)}
+
+/* --- 检索护栏（2026-12-13） --- */
+.kb-guard{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#141c25;border:1px solid #24303d;color:#b9c7d6;font-size:13px;line-height:1.55}
+.kb-guard--warn{background:rgba(240,213,138,.10);border-color:rgba(240,213,138,.45);color:#f0d58a}
+.faq-guard{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:rgba(240,213,138,.10);border:1px solid rgba(240,213,138,.4);color:#f0d58a;font-size:12.5px}
+.faq-card__src{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:#1d2a3a;color:#8fb7dd;font-size:11px}
